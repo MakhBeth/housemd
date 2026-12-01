@@ -4,7 +4,7 @@ Editor markdown nel browser per cartelle locali (File System Access API), stile 
 
 ## Browser Support
 
-**Policy:** solo Chromium desktop recente (Chrome, Edge). Le feature supportate da Chromium stabile
+**Policy:** Chromium desktop recente (Chrome, Edge) completo; Safari iOS ≥ 17 e Chrome Android recenti in modalità file singolo (LAB-428). Su telefono si verifica con `npm run test:e2e:mobile`. Le feature supportate da Chromium stabile
 (Popover, Anchor Positioning, `<dialog closedby>`, CSS Custom Highlight API, `light-dark()`,
 File System Access API) si usano **senza polyfill e senza fallback**. Eccezioni:
 

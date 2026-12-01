@@ -41,5 +41,10 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 180_000,
   },
-  projects: [{ name: 'chromium' }],
+  projects: [
+    { name: 'chromium', testIgnore: 'mobile/**' },
+    // Telefono: il contesto è quello standard del progetto (il profilo su disco di `app` è solo Chromium).
+    { name: 'mobile-webkit', testMatch: 'mobile/**/*.spec.ts', use: { ...devices['iPhone 13'], locale: 'en-US', serviceWorkers: 'block' } },
+    { name: 'mobile-chromium', testMatch: 'mobile/**/*.spec.ts', use: { ...devices['Pixel 7'], locale: 'en-US', serviceWorkers: 'block' } },
+  ],
 });
