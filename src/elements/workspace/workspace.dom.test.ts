@@ -60,7 +60,7 @@ function routeWindow(): RouteWindow & { hashValue: string } {
   return win;
 }
 
-async function mount(options: { files?: Record<string, string>; ai?: boolean; lastFile?: string; failWrite?: (path: string) => boolean; history?: object; buffers?: ReturnType<typeof memoryBufferStore>; singleFile?: SingleFile; entry?: 'write' | 'read' } = {}) {
+async function mount(options: { files?: Record<string, string>; ai?: boolean; lastFile?: string; failWrite?: (path: string) => boolean; history?: object; buffers?: ReturnType<typeof memoryBufferStore>; singleFile?: SingleFile; entry?: 'write' | 'read'; welcome?: string } = {}) {
   const ops = memoryOps({ failWrite: options.failWrite });
   for (const [path, text] of Object.entries(options.files ?? { 'a.md': '# A', 'b.md': '# B' })) ops.setFile(path, text);
   const workspace = new Workspace({ fs: createWorkspaceFS(options.singleFile ? singleFileOps(options.singleFile) : ops), workspaceId: 'ws', name: 'notes', buffers: options.buffers ?? memoryBufferStore(), history: options.history as never });
@@ -89,6 +89,7 @@ async function mount(options: { files?: Record<string, string>; ai?: boolean; la
   el.handle = null;
   el.singleFile = options.singleFile ?? null;
   if (options.entry) el.entry = options.entry;
+  if (options.welcome) el.welcome = options.welcome;
   el.i18n = i18n;
   el.theme = theme;
   el.route = route;
@@ -755,6 +756,11 @@ test('a new note with the save picker: Save writes to the chosen file and the se
   } finally {
     captured.restore();
   }
+});
+
+test('a session opened with a welcome message announces it once', async () => {
+  const { el } = await mount({ welcome: 'Saved as “Spesa.md”' });
+  await waitFor(() => el.querySelector(':scope > p.visually-hidden[role="status"]:last-of-type')?.textContent === 'Saved as “Spesa.md”');
 });
 
 test('an export that fails announces the error and keeps the note to download', async () => {

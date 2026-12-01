@@ -55,6 +55,8 @@ export class HmdApp extends HmdElement {
   #entry: 'write' | 'read' | null = null;
   /** Scelta o ripresa partita con il focus nella schermata iniziale. */
   #focusOnOpen = false;
+  /** Annuncio per la sessione che sta per aprirsi. */
+  #welcome = '';
   #start: HmdStartScreen | null = null;
   #workspace: HmdWorkspace | null = null;
   #updateNotice: HmdUpdateNotice | null = null;
@@ -261,7 +263,8 @@ export class HmdApp extends HmdElement {
 
   /** La nota nuova è stata salvata sul posto: la sessione prosegue sul file vero (stesse bozze, stesso id). */
   #savedInPlace(file: SingleFile): void {
-    this.#chooseFile(async () => file, null);
+    this.#welcome = this.#i18n!.t('mobile.savedAs', { file: file.name });
+    this.#chooseFile(async () => file, 'write');
   }
 
   /** «Riprendi»: la copia non scaricata (quella con la chiave data, o la più recente) torna aperta, ancora da scaricare. */
@@ -330,6 +333,8 @@ export class HmdApp extends HmdElement {
           w.singleFile = opened.kind === 'file' ? opened.file : null;
           w.saveFileAs = opened.kind === 'file' && this.#deps.canSaveFileAs() ? (name) => this.#deps.saveFileAs(name) : null;
           w.entry = this.#entry;
+          w.welcome = this.#welcome;
+          this.#welcome = '';
           w.i18n = i18n;
           w.theme = this.#theme;
           w.route = this.#route;

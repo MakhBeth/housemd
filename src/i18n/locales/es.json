@@ -40,6 +40,7 @@
   "mobile.downloadStarted": "Descarga iniciada",
   "mobile.exportError": "No se pudo exportar la nota. Sigue aquí.",
   "mobile.save": "Guardar",
+  "mobile.savedAs": "Guardada como «{file}»",
   "toolbar.download": "Descargar el archivo",
   "toolbar.history": "Historial",
   "toolbar.history.noDocument": "No hay ningún documento abierto: abre uno para ver su historial",

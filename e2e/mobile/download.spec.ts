@@ -63,5 +63,7 @@ test.describe('with File System Access (stubbed picker): the note saves in place
     // La sessione è ora sul file vero: il pulsante Scarica/Salva non serve più.
     await expect(phone.getByRole('button', { name: t('mobile.save') })).toBeHidden();
     await expect(phone.locator('.cm-content')).toContainText('# Spesa');
+    await expect(phone.locator('.cm-content')).toBeFocused();
+    await expect(phone.getByText(t('mobile.savedAs', { file: 'Spesa.md' }))).toBeAttached();
   });
 });

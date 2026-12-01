@@ -40,6 +40,7 @@
   "mobile.downloadStarted": "Download started",
   "mobile.exportError": "Could not export the note. It is still here.",
   "mobile.save": "Save",
+  "mobile.savedAs": "Saved as “{file}”",
   "toolbar.download": "Download file",
   "toolbar.history": "History",
   "toolbar.history.noDocument": "No document open: open one to see its history",

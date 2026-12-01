@@ -40,6 +40,7 @@
   "mobile.downloadStarted": "Téléchargement lancé",
   "mobile.exportError": "L'export a échoué. La note est toujours là.",
   "mobile.save": "Enregistrer",
+  "mobile.savedAs": "Enregistrée sous « {file} »",
   "toolbar.download": "Télécharger le fichier",
   "toolbar.history": "Historique",
   "toolbar.history.noDocument": "Aucun document ouvert : ouvrez-en un pour voir son historique",

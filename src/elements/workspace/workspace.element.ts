@@ -155,6 +155,7 @@ export class HmdWorkspace extends HmdElement {
   #handle: FileSystemDirectoryHandle | null = null;
   /** File singolo aperto senza la sua cartella (null con una cartella). */
   #singleFile: SingleFile | null = null;
+  #welcome = '';
   #saveFileAs: ((suggestedName: string) => Promise<SingleFile | null>) | null = null;
   #switchingFolder = false;
   #i18n: I18nStore | null = null;
@@ -282,6 +283,9 @@ export class HmdWorkspace extends HmdElement {
   set handle(value: FileSystemDirectoryHandle | null) { this.#handle = value ?? null; }
   get singleFile(): SingleFile | null { return this.#singleFile; }
   set singleFile(value: SingleFile | null) { this.#singleFile = value ?? null; }
+  /** Messaggio da annunciare una volta, appena la sessione è aperta (es. «Salvata come…» dopo il salvataggio sul posto). */
+  get welcome(): string { return this.#welcome; }
+  set welcome(value: string) { this.#welcome = value ?? ''; }
   /** «Salva» di una nota nuova: apre il selettore di salvataggio (null se annullato o se manca l'API). Senza, la nota si scarica. */
   get saveFileAs(): ((suggestedName: string) => Promise<SingleFile | null>) | null { return this.#saveFileAs; }
   set saveFileAs(value: ((suggestedName: string) => Promise<SingleFile | null>) | null) { this.#saveFileAs = value ?? null; }
@@ -348,6 +352,9 @@ export class HmdWorkspace extends HmdElement {
       this.#entryFocus = this.#entry === 'write';
     }
     this.#entry = null;
+    const welcome = this.#welcome;
+    this.#welcome = '';
+    if (welcome) setTimeout(() => { if (this.#parts) announce(this.#parts.deferredAnnounce, welcome, true); }, ANNOUNCE_DELAY_MS);
     this.#dialogs ??= new AbortController();
     const { workspace, i18n, route } = { workspace: this.#workspace, i18n: this.#i18n, route: this.#route };
     if (!workspace || !i18n || !route) return;

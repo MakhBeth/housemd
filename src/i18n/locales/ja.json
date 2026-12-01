@@ -40,6 +40,7 @@
   "mobile.downloadStarted": "ダウンロードを開始しました",
   "mobile.exportError": "メモを書き出せませんでした。メモはそのまま残っています。",
   "mobile.save": "保存",
+  "mobile.savedAs": "「{file}」として保存しました",
   "toolbar.download": "ファイルをダウンロード",
   "toolbar.history": "履歴",
   "toolbar.history.noDocument": "開いているドキュメントがありません。履歴を見るにはドキュメントを開いてください",

@@ -40,6 +40,7 @@
   "mobile.downloadStarted": "Download gestart",
   "mobile.exportError": "Exporteren is mislukt. De notitie staat er nog.",
   "mobile.save": "Opslaan",
+  "mobile.savedAs": "Opgeslagen als “{file}”",
   "toolbar.download": "Bestand downloaden",
   "toolbar.history": "Geschiedenis",
   "toolbar.history.noDocument": "Geen document geopend: open er een om de geschiedenis te zien",
