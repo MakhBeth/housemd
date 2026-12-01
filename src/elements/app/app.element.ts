@@ -5,7 +5,7 @@ import { HmdElement } from '../../dom/element';
 import { el } from '../../dom/el';
 import { RenderLoop } from '../../dom/renderLoop';
 import type { StoredWorkspace } from '../../fs/handleStore';
-import { isMemoryFile, newNoteFile, pendingDownload, type PendingCopy, type SingleFile } from '../../fs/singleFile';
+import { isMemoryFile, newNoteFile, newSessionId, pendingDownload, type PendingCopy, type SingleFile } from '../../fs/singleFile';
 import { showConfirmDialog } from '../dialogs/confirmDialog';
 import type { UpdateFlow } from '../../pwa/updateFlow';
 import type { I18nStore } from '../../state/i18nStore';
@@ -236,7 +236,7 @@ export class HmdApp extends HmdElement {
         open: async (file: SingleFile) => {
           // Un'identità nuova a ogni apertura: bozze di emergenza e cronologia non si mescolano con altri file omonimi.
           // Una copia recuperata riprende la sua sessione (stesse bozze, stessa copia di emergenza).
-          const workspaceId = file.sessionId ?? `file:${crypto.randomUUID()}`;
+          const workspaceId = file.sessionId ?? newSessionId();
           return { file, workspaceId, workspace: await deps.openFileWorkspace(file, workspaceId) };
         },
         discard: ({ workspace }) => workspace.dispose(),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { memoryBufferStore } from '../workspace/buffers';
 import { Workspace } from '../workspace/workspace';
-import { listPending, memoryFile, newNoteFile, mirrorPending, pendingDownload, recoverPending, registerSession, PENDING_WORKSPACE, singleFileOps, SingleFileUnsupportedError, type SingleFile } from './singleFile';
+import { listPending, memoryFile, newNoteFile, newSessionId, mirrorPending, pendingDownload, recoverPending, registerSession, PENDING_WORKSPACE, singleFileOps, SingleFileUnsupportedError, type SingleFile } from './singleFile';
 import { createWorkspaceFS } from './workspaceFS';
 
 const note = (text = '# Note', now = () => 5_000) => memoryFile({ name: 'note.md', blob: new Blob([text]), lastModified: 1_000 }, now);
@@ -160,4 +160,18 @@ test('newNoteFile: an empty in-memory note with the given provisional name, noth
   assert.equal(lastModified, 5000);
   await file.write('# a');
   assert.equal(file.pendingDownload, true);
+});
+
+test('listPending: from the oldest to the newest session, whatever the order of the store keys', async () => {
+  const store = memoryBufferStore();
+  const old = newSessionId(() => 1_000);
+  const recent = newSessionId(() => 9_000_000);
+  // `recent` ordina prima di `old` per chiave (UUID), ma è la più recente.
+  const [first, second] = [old, recent].sort().reverse();
+  assert.notEqual(first, second);
+  await store.save(PENDING_WORKSPACE, `${first}/a.md`, 'a', '');
+  await store.save(PENDING_WORKSPACE, `${second}/b.md`, 'b', '');
+  await store.save(PENDING_WORKSPACE, 'legacy-uuid/c.md', 'c', '');
+  const sessions = (await listPending(store)).map((c) => c.sessionId);
+  assert.deepEqual(sessions, ['legacy-uuid', old, recent]);
 });

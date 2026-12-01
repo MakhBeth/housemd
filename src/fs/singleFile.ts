@@ -125,6 +125,19 @@ export function singleFileOps(file: SingleFile): FsOps {
  */
 export const PENDING_WORKSPACE = 'single-file:pending';
 
+/**
+ * Id di una sessione di file singolo: porta l'istante di apertura (base 36, 9 cifre), così le copie si ordinano per
+ * recenza anche se lo store elenca le chiavi in ordine alfabetico. Gli id senza istante (versioni precedenti) sono i più vecchi.
+ */
+export function newSessionId(now: () => number = Date.now): string {
+  return `file:${now().toString(36).padStart(9, '0')}-${crypto.randomUUID()}`;
+}
+
+function sessionTime(sessionId: string): number {
+  const found = /^file:([0-9a-z]{9})-/.exec(sessionId);
+  return found ? parseInt(found[1], 36) : 0;
+}
+
 export interface PendingCopy {
   key: string;
   sessionId: string;
@@ -175,7 +188,7 @@ export function mirrorPending(file: MemoryFile, store: BufferStore, sessionId: s
 }
 
 /**
- * Sessioni da riprendere: copie non scaricate, oppure sessioni con bozze dello Workspace. I segni di sessione
+ * Sessioni da riprendere, dalla più vecchia alla più recente: copie non scaricate, oppure sessioni con bozze dello Workspace. I segni di sessione
  * senza bozze (file chiuso pulito, o già scaricato) si tolgono qui.
  */
 export async function listPending(store: BufferStore): Promise<PendingCopy[]> {
@@ -189,7 +202,8 @@ export async function listPending(store: BufferStore): Promise<PendingCopy[]> {
     if (saved.base !== SESSION_MARK || drafts.length > 0) out.push(copy);
     else await store.clear(PENDING_WORKSPACE, copy.key).catch(() => undefined);
   }
-  return out;
+  // Dalla più vecchia alla più recente (sort stabile: a parità resta l'ordine dello store).
+  return out.sort((a, b) => sessionTime(a.sessionId) - sessionTime(b.sessionId));
 }
 
 /**
