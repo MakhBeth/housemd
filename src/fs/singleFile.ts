@@ -145,6 +145,8 @@ export interface PendingCopy {
   key: string;
   sessionId: string;
   name: string;
+  /** La copia viene da una «Nuova nota»: il nome si ricava ancora dal testo. */
+  newNote?: boolean;
 }
 
 const pendingKey = (sessionId: string, name: string) => `${sessionId}/${name}`;
@@ -155,6 +157,9 @@ const pendingKey = (sessionId: string, name: string) => `${sessionId}/${name}`;
  * spento, crash prima del salvataggio). Senza bozze la si toglie alla lettura.
  */
 const SESSION_MARK = '\u0000session';
+/** Aggiunto al `base` di una nota nata in HouseMD: il recupero ne ricorda l'origine (nome dal testo, «Salva»). */
+const NEW_NOTE_FLAG = '\u0000new';
+const baseFor = (file: SingleFile, pending: boolean) => (pending ? '' : SESSION_MARK) + ('newNote' in file && file.newNote ? NEW_NOTE_FLAG : '');
 
 /**
  * Segna la sessione di un file singolo appena aperto (copia in memoria o file vero): così una bozza dello
@@ -165,7 +170,7 @@ export async function registerSession(file: SingleFile, store: BufferStore, sess
   // Una copia recuperata ha già la sua voce (magari con modifiche da scaricare): non si sovrascrive.
   if (await store.load(PENDING_WORKSPACE, key).catch(() => null)) return;
   const text = await (await file.read()).blob.text();
-  await store.save(PENDING_WORKSPACE, key, text, SESSION_MARK);
+  await store.save(PENDING_WORKSPACE, key, text, baseFor(file, false));
 }
 
 function parseKey(key: string): PendingCopy | null {
@@ -182,7 +187,7 @@ export function mirrorPending(file: MemoryFile, store: BufferStore, sessionId: s
     chain = chain
       .then(async () => {
         const text = await (await file.read()).blob.text();
-        await store.save(PENDING_WORKSPACE, key, text, file.pendingDownload ? '' : SESSION_MARK);
+        await store.save(PENDING_WORKSPACE, key, text, baseFor(file, file.pendingDownload));
       })
       .catch(() => undefined);
   };
@@ -201,8 +206,9 @@ export async function listPending(store: BufferStore): Promise<PendingCopy[]> {
     if (!copy) continue;
     const saved = await store.load(PENDING_WORKSPACE, copy.key).catch(() => null);
     if (!saved) continue;
-    const drafts = saved.base === SESSION_MARK ? await store.list(copy.sessionId).catch(() => [] as string[]) : [];
-    if (saved.base !== SESSION_MARK || drafts.length > 0) out.push(copy);
+    const isMark = saved.base.startsWith(SESSION_MARK);
+    const drafts = isMark ? await store.list(copy.sessionId).catch(() => [] as string[]) : [];
+    if (!isMark || drafts.length > 0) out.push(saved.base.endsWith(NEW_NOTE_FLAG) ? { ...copy, newNote: true } : copy);
     else await store.clear(PENDING_WORKSPACE, copy.key).catch(() => undefined);
   }
   // Dalla più vecchia alla più recente (sort stabile: a parità resta l'ordine dello store).
@@ -217,5 +223,5 @@ export async function listPending(store: BufferStore): Promise<PendingCopy[]> {
 export async function recoverPending(store: BufferStore, copy: PendingCopy, now: () => number = Date.now): Promise<MemoryFile | null> {
   const saved = await store.load(PENDING_WORKSPACE, copy.key);
   if (!saved) return null;
-  return memoryFile({ name: copy.name, blob: new Blob([saved.text], { type: 'text/markdown' }), lastModified: now(), pending: true, sessionId: copy.sessionId }, now);
+  return memoryFile({ name: copy.name, blob: new Blob([saved.text], { type: 'text/markdown' }), lastModified: now(), pending: true, sessionId: copy.sessionId, newNote: copy.newNote }, now);
 }

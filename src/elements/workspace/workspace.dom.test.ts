@@ -763,7 +763,7 @@ test('a session opened with a welcome message announces it once', async () => {
   await waitFor(() => el.querySelector(':scope > p.visually-hidden[role="status"]:last-of-type')?.textContent === 'Saved as “Spesa.md”');
 });
 
-test('an export that fails announces the error and keeps the note to download', async () => {
+test('an export that fails shows the error next to the toolbar and keeps the note to download', async () => {
   const captured = captureDownloads();
   Anchor.prototype.click = () => { throw new Error('boom'); };
   try {
@@ -773,7 +773,8 @@ test('an export that fails announces the error and keeps the note to download', 
     workspace.edit('# Spesa');
     await workspace.flush(true);
     button(EN_MESSAGES['toolbar.download']).click();
-    await waitFor(() => el.querySelector(':scope > p.visually-hidden[role="status"]:last-of-type')?.textContent === EN_MESSAGES['mobile.exportError']);
+    await waitFor(() => el.querySelector('main p.toolbarNote[role="alert"]')?.textContent === EN_MESSAGES['mobile.exportError']);
+    assert.equal(el.querySelector<HTMLElement>('main p.toolbarNote[role="alert"]')!.classList.contains('visually-hidden'), false);
     assert.equal(note.pendingDownload, true);
   } finally {
     captured.restore();

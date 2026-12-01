@@ -76,6 +76,7 @@ interface Parts {
   exportPdf: HTMLButtonElement;
   /** Nota di Esporta PDF senza documento: stessa regola «mai disabled» di Cronologia. */
   exportNote: HTMLParagraphElement;
+  downloadNote: HTMLParagraphElement;
   /** Nota di Cronologia senza documento: nel DOM solo con una ragione (vuota, il testo arriva dopo `ANNOUNCE_DELAY_MS`). */
   historyNote: HTMLParagraphElement;
   focus: HTMLButtonElement;
@@ -187,6 +188,8 @@ export class HmdWorkspace extends HmdElement {
   /** Cronologia attivata senza documento / cartella attivata durante un cambio: la nota resta finché la causa c'è. */
   #historyNote = false;
   #exportNote = false;
+  /** Download o salvataggio falliti: nota visibile accanto alla barra finché non si riprova. */
+  #downloadError = false;
   /** Foglio di stampa dell'esportazione in corso: resta tra i figli finché non finisce la stampa. */
   #printSheet: HTMLElement | null = null;
   #focusMode = false;
@@ -633,6 +636,7 @@ export class HmdWorkspace extends HmdElement {
       historyNote: el('p', { class: 'note toolbarNote', role: 'status' }),
       exportPdf: el('button', { class: 'iconButton tooltip', on: { click: () => void this.#exportPdf() } }, icon('print')),
       exportNote: el('p', { class: 'note toolbarNote', role: 'status' }),
+      downloadNote: el('p', { class: 'note toolbarNote', role: 'alert' }),
       focus: el('button', { class: 'iconButton focusToggle tooltip', on: { click: () => this.#setFocus(!this.#focusMode) } }, icon('focus')),
       focusNote: el('p', { class: 'note toolbarNote', role: 'status' }),
       focusAnnounce: el('p', { class: 'visually-hidden', role: 'status' }),
@@ -689,6 +693,7 @@ export class HmdWorkspace extends HmdElement {
     const file = this.#singleFile;
     if (!isMemoryFile(file)) return;
     const say = (key: string) => { if (this.#parts && this.#i18n) announce(this.#parts.deferredAnnounce, this.#i18n.t(key), true); };
+    this.#downloadError = false;
     try {
       await this.#workspace?.saveAll();
       const blob = (await file.read()).blob;
@@ -707,7 +712,8 @@ export class HmdWorkspace extends HmdElement {
       // Conferma anche quando l'indicatore era già «Salvato» (secondo download): nessun cambio da sentire lì.
       say('mobile.downloadStarted');
     } catch {
-      say('mobile.exportError');
+      this.#downloadError = true;
+      this.#loop.update();
     }
   }
 
@@ -867,6 +873,7 @@ export class HmdWorkspace extends HmdElement {
     toggleAttr(parts.history, 'aria-label', true, t('toolbar.history'));
     toggleAttr(parts.history, 'data-tooltip', true, t('toolbar.history'));
     if (doc) this.#exportNote = false;
+    setText(parts.downloadNote, this.#downloadError ? t('mobile.exportError') : '');
     announce(parts.exportNote, this.#exportNote ? t('toolbar.export.noDocument') : '', this.#exportNote && (this.#announceAgain.export || !parts.exportNote.isConnected));
     this.#announceAgain.export = false;
     toggleAttr(parts.exportPdf, 'aria-label', true, t('toolbar.export'));
@@ -910,7 +917,7 @@ export class HmdWorkspace extends HmdElement {
       setText(empty.firstElementChild!, t('empty.hint'));
       setText(empty.lastElementChild!, t('file.new'));
     }
-    place(parts.main, [parts.toolbar, ...(this.#historyNote ? [parts.historyNote] : []), ...(this.#exportNote ? [parts.exportNote] : []), ...(this.#focusNote ? [parts.focusNote] : []), parts.saveAllBanner, parts.historyBanner, parts.wsBanner, parts.docBanner, ...(conflict ? [conflict] : []), (review ?? panes ?? empty)!]);
+    place(parts.main, [parts.toolbar, ...(this.#historyNote ? [parts.historyNote] : []), ...(this.#exportNote ? [parts.exportNote] : []), ...(this.#downloadError ? [parts.downloadNote] : []), ...(this.#focusNote ? [parts.focusNote] : []), parts.saveAllBanner, parts.historyBanner, parts.wsBanner, parts.docBanner, ...(conflict ? [conflict] : []), (review ?? panes ?? empty)!]);
 
     // Impostazioni sopra l'area di lavoro, e gli avvisi.
     const settings = this.#slot('settings', settingsOpen, () => this.#createSettings());

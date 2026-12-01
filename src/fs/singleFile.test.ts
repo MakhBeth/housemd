@@ -111,6 +111,24 @@ test('a recovered copy: same session, the saved text, still to download', async 
   assert.equal(await (await recovered.read()).blob.text(), 'RECOVER ME');
 });
 
+test('a new note stays a new note through register, mirror, list and recover; an imported file keeps its name only', async () => {
+  const store = memoryBufferStore();
+  const fresh = newNoteFile('Untitled.md');
+  await registerSession(fresh, store, 'file:n1');
+  mirrorPending(fresh, store, 'file:n1');
+  await fresh.write('# Spesa');
+  await settled();
+  const imported = note();
+  mirrorPending(imported, store, 'file:i1');
+  await imported.write('x');
+  await settled();
+  const copies = await listPending(store);
+  const recoveredNew = (await recoverPending(store, copies.find((c) => c.sessionId === 'file:n1')!))!;
+  const recoveredImported = (await recoverPending(store, copies.find((c) => c.sessionId === 'file:i1')!))!;
+  assert.equal(recoveredNew.newNote, true);
+  assert.equal(recoveredImported.newNote, false);
+});
+
 test('drafts only (autosave off, nothing written to the file): the session is found again and recovered', async () => {
   const store = memoryBufferStore();
   const file = note('original');
