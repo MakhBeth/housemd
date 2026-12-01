@@ -31,7 +31,7 @@
   "toolbar.modes": "Modalità di visualizzazione",
   "toolbar.saveAll": "Salva tutto (Ctrl+Alt+S)",
   "mobile.files": "File",
-  "mobile.closeFiles": "Chiudi",
+  "mobile.closeFiles": "Chiudi file",
   "mobile.more": "Altro",
   "toolbar.download": "Scarica il file",
   "toolbar.downloaded": "«{file}» scaricato",

@@ -391,6 +391,10 @@
         text-align: start;
       }
 
+      .moreMenu > .tooltip::after {
+        display: none;
+      }
+
       .moreMenu > .iconButton::before {
         content: attr(aria-label);
         order: 1;

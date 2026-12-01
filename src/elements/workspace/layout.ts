@@ -25,6 +25,11 @@ export function phoneMode(mode: Mode): Mode {
   return mode === 'preview' ? 'preview' : 'editor';
 }
 
+/** Ctrl+\\ a telefono: solo le due viste visibili. */
+export function nextPhoneMode(mode: Mode): PaneMode {
+  return phoneMode(mode) === 'editor' ? 'preview' : 'editor';
+}
+
 /** Pannello a sinistra: l'albero dei file o, in modalità AI, la chat. Hanno larghezze separate. */
 export type SidePanel = 'sidebar' | 'ai';
 

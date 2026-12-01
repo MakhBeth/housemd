@@ -102,6 +102,10 @@
         min-height: 44px;
       }
 
+      .menu button {
+        min-height: 44px;
+      }
+
       .menuButton {
         min-width: 44px;
         min-height: 44px;

@@ -99,5 +99,36 @@ for (const width of WIDTHS) {
       await expect(phone.getByRole('button', { name: t('toolbar.settings') })).toBeVisible();
       expect(await overflow(phone)).toBe(0);
     });
+
+    test('LAB-428 T2: open menus keep 44px targets (More with the theme switcher, tree actions)', async ({ phone }) => {
+      await openNote(phone);
+      await phone.getByRole('button', { name: t('mobile.more') }).click();
+      await expect(phone.getByRole('button', { name: t('toolbar.settings') })).toBeVisible();
+      expect(await smallButtons(phone)).toEqual([]);
+      await phone.keyboard.press('Escape');
+      await phone.getByRole('button', { name: t('mobile.files') }).click();
+      await phone.getByRole('button', { name: /^Actions for/ }).click();
+      expect(await smallButtons(phone)).toEqual([]);
+    });
+
+    test('LAB-428 T2: Ctrl+B toggles the file view, Esc closes it, Ctrl+\\ alternates Editor and Preview', async ({ phone }) => {
+      await openNote(phone);
+      const files = phone.getByRole('button', { name: t('mobile.files') });
+      await files.focus();
+      await phone.keyboard.press('Control+b');
+      await expect(phone.getByRole('navigation', { name: t('tree.label') })).toBeVisible();
+      await phone.keyboard.press('Control+b');
+      await expect(phone.getByRole('navigation', { name: t('tree.label') })).toBeHidden();
+      await files.click();
+      await phone.keyboard.press('Escape');
+      await expect(phone.getByRole('navigation', { name: t('tree.label') })).toBeHidden();
+      await expect(files).toBeFocused();
+      const preview = phone.getByRole('button', { name: t('mode.preview') });
+      await expect(preview).toHaveAttribute('aria-pressed', 'false');
+      await phone.keyboard.press('Control+\\');
+      await expect(preview).toHaveAttribute('aria-pressed', 'true');
+      await phone.keyboard.press('Control+\\');
+      await expect(preview).toHaveAttribute('aria-pressed', 'false');
+    });
   });
 }

@@ -42,7 +42,7 @@ import type { BannerItem, HmdBanner } from '../banner/banner.element';
 import { openAiSession, browserAiSessionDeps, type AiSessionWorkspace } from './aiSession';
 import { dialogFor, type TreeAction } from './dialogFor';
 import { allowedInSettings } from './keymap';
-import { clampWidth, gridColumns, MODES, nextPaneMode, PANE_MODES, panesMode, phoneMode, PHONE_MODES, PHONE_QUERY, resizeByKey, sidePanel, WIDTH_LIMITS, type Mode, type PaneMode } from './layout';
+import { clampWidth, gridColumns, MODES, nextPaneMode, nextPhoneMode, PANE_MODES, panesMode, phoneMode, PHONE_MODES, PHONE_QUERY, resizeByKey, sidePanel, WIDTH_LIMITS, type Mode, type PaneMode } from './layout';
 import { saveIndicator } from './saveIndicator';
 import { runTreeDialog } from './treeDialogs';
 import { AI_ERROR_PREFIX, aiErrorItems, docKey, folderBlocker, historyBlocker, noticeRoutes, reopenPlan, shownMode, noticeTarget, unloadNeedsConfirm } from './workspaceView';
@@ -421,6 +421,7 @@ export class HmdWorkspace extends HmdElement {
     const shown = this.#shown;
     const settingsOpen = this.#settingsOpen;
     if (event.key === 'Escape' && shown === 'ai' && !settingsOpen) this.#ai?.stop();
+    if (event.key === 'Escape' && this.#phone && this.#filesOpen && !settingsOpen && !event.defaultPrevented) this.#setFiles(false);
     // Già gestito dall'editor (Ctrl+B è il grassetto lì, la barra laterale altrove).
     if (event.defaultPrevented) return;
     const shortcut = shortcutFor(event);
@@ -439,8 +440,8 @@ export class HmdWorkspace extends HmdElement {
       .with('toggleAi', () => {
         if (this.#ai) this.#changeMode(shown === 'ai' ? this.#lastPane : 'ai');
       })
-      .with('toggleSidebar', () => this.#setSidebar(!this.#sidebarOpen))
-      .with('cycleMode', () => this.#changeMode(nextPaneMode(shown)))
+      .with('toggleSidebar', () => this.#setSidebar(!(this.#phone ? this.#filesOpen : this.#sidebarOpen)))
+      .with('cycleMode', () => this.#changeMode((this.#phone ? nextPhoneMode : nextPaneMode)(shown)))
       .with('toggleFocus', () => this.#setFocus(!this.#focusMode, true))
       .exhaustive();
   }
@@ -578,8 +579,8 @@ export class HmdWorkspace extends HmdElement {
       filesButton: el('button', { class: 'filesButton', on: { click: () => this.#setFiles(true) } }),
       lead: el('div', { class: 'lead' }),
       actions: el('div', { class: 'actions' }),
-      moreButton: el('button', { class: 'iconButton moreButton', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, icon('more')),
-      moreMenu: el('div', { class: 'moreMenu', popover: 'auto' }),
+      moreButton: el('button', { class: 'iconButton moreButton', 'aria-controls': 'hmd-more-menu', 'aria-expanded': 'false' }, icon('more')),
+      moreMenu: el('div', { class: 'moreMenu', id: 'hmd-more-menu', popover: 'auto' }),
       path: el('span', { class: 'path' }),
       modes: el('div', { class: 'modes', role: 'group' }),
       modeButtons,
@@ -631,6 +632,10 @@ export class HmdWorkspace extends HmdElement {
     parts.moreButton.addEventListener('click', () => (parts.moreMenu.matches(':popover-open') ? parts.moreMenu.hidePopover() : parts.moreMenu.showPopover()));
     parts.moreMenu.addEventListener('click', (event) => {
       if ((event.target as Element).closest('button')?.parentElement === parts.moreMenu) parts.moreMenu.hidePopover();
+    });
+    parts.moreMenu.addEventListener('focusout', (event) => {
+      const next = event.relatedTarget as Node | null;
+      if (next && !parts.moreMenu.contains(next) && next !== parts.moreButton && parts.moreMenu.matches(':popover-open')) parts.moreMenu.hidePopover();
     });
     parts.moreMenu.addEventListener('toggle', (event) => {
       const open = (event as ToggleEvent).newState === 'open';
