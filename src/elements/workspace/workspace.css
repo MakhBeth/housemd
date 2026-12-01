@@ -314,6 +314,12 @@
      * tutto schermo, testata File · nome · Scarica · Altro, selettore Editor/Anteprima su una riga a parte.
      */
     @media (max-width: 599px) {
+      /* Con la tastiera virtuale il layout segue l'area visibile: testata e «Focus» restano sullo schermo. */
+      .layout {
+        height: var(--vv-height, 100%);
+        transform: translateY(var(--vv-offset, 0px));
+      }
+
       .layout[data-files] .main {
         display: none;
       }

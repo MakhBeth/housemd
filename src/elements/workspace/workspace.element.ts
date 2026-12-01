@@ -48,6 +48,7 @@ import { saveIndicator } from './saveIndicator';
 import { runTreeDialog } from './treeDialogs';
 import { AI_ERROR_PREFIX, aiErrorItems, docKey, folderBlocker, historyBlocker, noticeRoutes, reopenPlan, shownMode, noticeTarget, unloadNeedsConfirm } from './workspaceView';
 import { noticeKey } from '../../workspace/notices';
+import { trackVisualViewport } from '../../dom/visualViewport';
 import { announce, ANNOUNCE_DELAY_MS } from '../../dom/announce';
 import './workspace.css';
 
@@ -353,6 +354,9 @@ export class HmdWorkspace extends HmdElement {
     this.#phone = media.matches;
     this.toggleAttribute('phone', media.matches);
     media.addEventListener('change', syncPhone, { signal });
+    // Tastiera virtuale: l'area visibile (--vv-height) e il suo scarto guidano l'altezza del layout a telefono.
+    const stopViewport = trackVisualViewport(this);
+    signal.addEventListener('abort', stopViewport, { once: true });
     // «Nuova nota» scrive, «Apri un file» legge: solo a telefono, e solo all'apertura (la scelta non si salva).
     if (this.#phone && this.#entry) {
       this.#mode = this.#entry === 'write' ? 'editor' : 'preview';
@@ -505,7 +509,10 @@ export class HmdWorkspace extends HmdElement {
     // Dove compare la nota, contiene già lo stato: un secondo annuncio sarebbe un doppione.
     this.#focusSaid = said && t && !this.#focusNote ? t(on ? 'focus.announce.on' : 'focus.announce.off') : '';
     this.#announceAgain.focusSaid = said;
+    // A telefono il pulsante premuto torna nel menu «Altro»: il focus segue al suo pulsante, non si perde.
+    const leaving = !on && this.#phone && this.#parts?.focus === document.activeElement;
     this.#loop.update();
+    if (leaving) this.#parts?.moreButton.focus();
   }
 
   #changeMode(next: Mode): void {
@@ -854,9 +861,11 @@ export class HmdWorkspace extends HmdElement {
     toggleAttr(parts.moreButton, 'aria-label', true, t('mobile.more'));
     place(parts.lead, [phone ? parts.filesButton : parts.toggle, parts.path]);
     const barActions = [parts.history, parts.exportPdf, parts.saveAll, parts.focus, parts.toolbar.querySelector('hmd-theme-switcher')!, parts.settings];
-    place(parts.actions, phone ? [parts.saveState, parts.download, parts.moreButton] : [parts.saveState, barActions[0], barActions[1], parts.download, ...barActions.slice(2)]);
+    // A telefono la modalità focus accesa tiene fuori dal menu il pulsante per uscirne: sempre sotto il pollice.
+    const exitFocus = phone && this.#focusMode;
+    place(parts.actions, phone ? [parts.saveState, ...(exitFocus ? [parts.focus] : []), parts.download, parts.moreButton] : [parts.saveState, barActions[0], barActions[1], parts.download, ...barActions.slice(2)]);
     place(parts.toolbar, phone ? [parts.lead, parts.modes, parts.actions, parts.moreMenu] : [parts.lead, parts.modes, parts.actions]);
-    place(parts.moreMenu, phone ? barActions : []);
+    place(parts.moreMenu, phone ? barActions.filter((action) => !(exitFocus && action === parts.focus)) : []);
     toggleAttr(parts.modes, 'aria-label', true, t('toolbar.modes'));
     const modes = phone ? PHONE_MODES : ai ? MODES : PANE_MODES;
     for (const m of modes) {

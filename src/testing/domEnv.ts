@@ -29,3 +29,6 @@ for (const name of GLOBALS) {
 // jsdom non ha matchMedia: di base nessuna media query corrisponde (desktop).
 (dom.window as unknown as { matchMedia: (query: string) => MediaQueryList }).matchMedia ??= (media) =>
   ({ matches: false, media, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+
+// jsdom non ha ResizeObserver: nei test non misura mai nulla.
+(globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
