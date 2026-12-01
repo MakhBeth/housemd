@@ -170,6 +170,9 @@ export class HmdWorkspace extends HmdElement {
   #sidebarOpen = true;
   /** Telefono (`PHONE_QUERY`): niente sidebar nella griglia, una regione per volta. */
   #phone = false;
+  /** Come si entra (telefono): `write` = editor col cursore, `read` = Anteprima; null = come prima. */
+  #entry: 'write' | 'read' | null = null;
+  #entryFocus = false;
   /** A telefono la sidebar è la vista File a tutto schermo. */
   #filesOpen = false;
   #sidebarWidth = WIDTH_LIMITS.sidebar.initial;
@@ -262,6 +265,8 @@ export class HmdWorkspace extends HmdElement {
     (this.#slots.newFile ?? this.#parts?.toggle)?.focus();
   }
 
+  get entry(): 'write' | 'read' | null { return this.#entry; }
+  set entry(value: 'write' | 'read' | null) { this.#entry = value ?? null; }
   get workspace(): Workspace | null { return this.#workspace; }
   set workspace(value: Workspace | null) {
     value ??= null;
@@ -332,6 +337,12 @@ export class HmdWorkspace extends HmdElement {
     this.#phone = media.matches;
     this.toggleAttribute('phone', media.matches);
     media.addEventListener('change', syncPhone, { signal });
+    // «Nuova nota» scrive, «Apri un file» legge: solo a telefono, e solo all'apertura (la scelta non si salva).
+    if (this.#phone && this.#entry) {
+      this.#mode = this.#entry === 'write' ? 'editor' : 'preview';
+      this.#entryFocus = this.#entry === 'write';
+    }
+    this.#entry = null;
     this.#dialogs ??= new AbortController();
     const { workspace, i18n, route } = { workspace: this.#workspace, i18n: this.#i18n, route: this.#route };
     if (!workspace || !i18n || !route) return;
@@ -1217,6 +1228,11 @@ export class HmdWorkspace extends HmdElement {
       assign(preview, 'i18n', i18n);
     }
     place(panes, [...(editorPane ? [editorPane] : []), ...(historyPane ? [historyPane] : previewPane ? [previewPane] : [])]);
+    if (this.#entryFocus && editorPane) {
+      this.#entryFocus = false;
+      const editor = editorPane.firstElementChild as HmdEditor;
+      requestAnimationFrame(() => editor.focus());
+    }
   }
 
   #createSettings(): HmdSettings {

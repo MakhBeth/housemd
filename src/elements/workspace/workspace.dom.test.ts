@@ -12,7 +12,7 @@ import '../define';
 import type { AiController } from '../../ai/aiController';
 import { defaultProfile } from '../../ai/profiles';
 import type { SyncBinding } from '../../ai/syncBinding';
-import { memoryFile, singleFileOps, type SingleFile } from '../../fs/singleFile';
+import { memoryFile, newNoteFile, singleFileOps, type SingleFile } from '../../fs/singleFile';
 import { createWorkspaceFS } from '../../fs/workspaceFS';
 import { memoryOps } from '../../fs/testing/memoryOps';
 import { EN_MESSAGES } from '../../i18n/messages';
@@ -60,7 +60,7 @@ function routeWindow(): RouteWindow & { hashValue: string } {
   return win;
 }
 
-async function mount(options: { files?: Record<string, string>; ai?: boolean; lastFile?: string; failWrite?: (path: string) => boolean; history?: object; buffers?: ReturnType<typeof memoryBufferStore>; singleFile?: SingleFile } = {}) {
+async function mount(options: { files?: Record<string, string>; ai?: boolean; lastFile?: string; failWrite?: (path: string) => boolean; history?: object; buffers?: ReturnType<typeof memoryBufferStore>; singleFile?: SingleFile; entry?: 'write' | 'read' } = {}) {
   const ops = memoryOps({ failWrite: options.failWrite });
   for (const [path, text] of Object.entries(options.files ?? { 'a.md': '# A', 'b.md': '# B' })) ops.setFile(path, text);
   const workspace = new Workspace({ fs: createWorkspaceFS(options.singleFile ? singleFileOps(options.singleFile) : ops), workspaceId: 'ws', name: 'notes', buffers: options.buffers ?? memoryBufferStore(), history: options.history as never });
@@ -88,6 +88,7 @@ async function mount(options: { files?: Record<string, string>; ai?: boolean; la
   el.workspaceId = 'ws';
   el.handle = null;
   el.singleFile = options.singleFile ?? null;
+  if (options.entry) el.entry = options.entry;
   el.i18n = i18n;
   el.theme = theme;
   el.route = route;
@@ -761,6 +762,28 @@ test('on a phone: the header keeps Files, the name and Download; the rest is in 
     const menu = el.querySelector('.moreMenu')!;
     assert.deepEqual([...menu.querySelectorAll(':scope > button')].map((b) => b.getAttribute('aria-label')), [EN_MESSAGES['toolbar.history'], EN_MESSAGES['toolbar.export'], EN_MESSAGES['toolbar.saveAll'], EN_MESSAGES['toolbar.focus'], EN_MESSAGES['toolbar.settings']]);
     assert.ok(menu.querySelector('hmd-theme-switcher'));
+  } finally {
+    fakePhone(false);
+  }
+});
+
+test('on a phone, entry «write» opens the editor with the cursor in it; entry «read» opens the preview without focusing the editor', async () => {
+  fakePhone(true);
+  try {
+    for (const entry of ['write', 'read'] as const) {
+      const file = newNoteFile('Untitled.md', () => 1);
+      const { el, workspace } = await mount({ singleFile: file, entry });
+      await workspace.openFile('Untitled.md');
+      const panes = () => [...el.querySelector('.panes')!.children].map((c) => c.firstElementChild!.localName);
+      if (entry === 'write') {
+        assert.deepEqual(panes(), ['hmd-editor']);
+        await waitFor(() => !!el.querySelector('hmd-editor')!.contains(document.activeElement));
+      } else {
+        assert.deepEqual(panes(), ['hmd-preview']);
+        assert.ok(!el.querySelector('hmd-editor'));
+      }
+      el.remove();
+    }
   } finally {
     fakePhone(false);
   }

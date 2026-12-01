@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { memoryBufferStore } from '../workspace/buffers';
 import { Workspace } from '../workspace/workspace';
-import { listPending, memoryFile, mirrorPending, pendingDownload, recoverPending, registerSession, PENDING_WORKSPACE, singleFileOps, SingleFileUnsupportedError, type SingleFile } from './singleFile';
+import { listPending, memoryFile, newNoteFile, mirrorPending, pendingDownload, recoverPending, registerSession, PENDING_WORKSPACE, singleFileOps, SingleFileUnsupportedError, type SingleFile } from './singleFile';
 import { createWorkspaceFS } from './workspaceFS';
 
 const note = (text = '# Note', now = () => 5_000) => memoryFile({ name: 'note.md', blob: new Blob([text]), lastModified: 1_000 }, now);
@@ -148,4 +148,16 @@ test('a real file registers its session too (recovered as a copy to download)', 
   await store.save('file:s4', 'real.md', 'DRAFT', 'disk');
   const [copy] = await listPending(store);
   assert.equal((await recoverPending(store, copy!))!.writesToDisk, false);
+});
+
+test('newNoteFile: an empty in-memory note with the given provisional name, nothing to download yet', async () => {
+  const file = newNoteFile('Untitled.md', () => 5000);
+  assert.equal(file.name, 'Untitled.md');
+  assert.equal(file.writesToDisk, false);
+  assert.equal(file.pendingDownload, false);
+  const { blob, lastModified } = await file.read();
+  assert.equal(await blob.text(), '');
+  assert.equal(lastModified, 5000);
+  await file.write('# a');
+  assert.equal(file.pendingDownload, true);
 });

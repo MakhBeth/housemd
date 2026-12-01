@@ -10,14 +10,19 @@ export interface StartView {
    * Pulsanti nell'ordine in cui compaiono: `pick` primario, `resume` primario, `pick-other` secondario, `pick-file`
    * («Apri un file») secondario, oppure primario dove le cartelle non si aprono.
    */
-  buttons: readonly ('pick' | 'resume' | 'pick-other' | 'pick-file' | 'recover')[];
+  buttons: readonly ('new-note' | 'pick' | 'resume' | 'pick-other' | 'pick-file' | 'recover')[];
 }
 
 /** Cosa mostra la schermata iniziale per modalità (era il calcolo inline di StartScreen.tsx). */
 /** `recover`: c'è una copia non scaricata di un file singolo da riprendere (pulsante secondario in fondo). */
-export function startView({ mode, reason, error, recover = false }: { mode: StartMode; reason?: UnsupportedReason; error?: string; recover?: boolean }): StartView {
-  const view = baseView(mode, reason, error);
+export function startView({ mode, reason, error, recover = false, phone = false }: { mode: StartMode; reason?: UnsupportedReason; error?: string; recover?: boolean; phone?: boolean }): StartView {
+  const view = phone ? phoneView(error) : baseView(mode, reason, error);
   return recover ? { ...view, buttons: [...view.buttons, 'recover'] } : view;
+}
+
+/** Telefono: scrivere o aprire, mai cartelle; il motivo «niente cartelle» non serve, un errore di apertura sì. */
+function phoneView(error?: string): StartView {
+  return { message: error !== undefined ? { key: 'start.openError', params: { detail: error } } : null, buttons: ['new-note', 'pick-file'] };
 }
 
 function baseView(mode: StartMode, reason?: UnsupportedReason, error?: string): StartView {

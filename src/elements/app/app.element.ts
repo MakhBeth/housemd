@@ -5,7 +5,7 @@ import { HmdElement } from '../../dom/element';
 import { el } from '../../dom/el';
 import { RenderLoop } from '../../dom/renderLoop';
 import type { StoredWorkspace } from '../../fs/handleStore';
-import { isMemoryFile, pendingDownload, type PendingCopy, type SingleFile } from '../../fs/singleFile';
+import { isMemoryFile, newNoteFile, pendingDownload, type PendingCopy, type SingleFile } from '../../fs/singleFile';
 import { showConfirmDialog } from '../dialogs/confirmDialog';
 import type { UpdateFlow } from '../../pwa/updateFlow';
 import type { I18nStore } from '../../state/i18nStore';
@@ -49,6 +49,10 @@ export class HmdApp extends HmdElement {
   #launched = false;
   /** Copia non scaricata di una sessione precedente, offerta nella schermata iniziale (la più recente). */
   #recoverable: PendingCopy | null = null;
+  /** Le copie da riprendere, dalla più recente (la lista «Recenti» del telefono). */
+  #recents: PendingCopy[] = [];
+  /** Come si apre il prossimo file singolo a telefono: la nota nuova scrive, il file aperto legge. */
+  #entry: 'write' | 'read' | null = null;
   /** Scelta o ripresa partita con il focus nella schermata iniziale. */
   #focusOnOpen = false;
   #start: HmdStartScreen | null = null;
@@ -106,6 +110,7 @@ export class HmdApp extends HmdElement {
     const recoverable = deps.listRecoverable().then((copies) => {
       if (signal.aborted) return;
       this.#recoverable = copies.at(-1) ?? null;
+      this.#recents = [...copies].reverse();
       this.#loop.update();
     }, () => undefined);
     if (!deps.isSupported()) return this.#show({ kind: 'unsupported' });
@@ -217,7 +222,7 @@ export class HmdApp extends HmdElement {
    * Apre un file singolo (da «Apri un file» o dal sistema) con lo stesso giro del cambio cartella: il documento aperto
    * si mette al sicuro e si chiude prima, e un errore lascia tutto com'era.
    */
-  #chooseFile(pick: () => Promise<SingleFile | null> = () => this.#deps.pickFile()): void {
+  #chooseFile(pick: () => Promise<SingleFile | null> = () => this.#deps.pickFile(), entry: 'write' | 'read' | null = 'read'): void {
     const deps = this.#deps;
     const signal = this.#alive.signal;
     void this.#exclusive(async () => {
@@ -238,22 +243,32 @@ export class HmdApp extends HmdElement {
       });
       if (signal.aborted) return;
       match(afterFileOpen<StoredWorkspace, Workspace, SingleFile>(result, current !== null, deps.isSupported()))
-        .with({ kind: 'show' }, ({ screen: next }) => this.#show(next))
+        .with({ kind: 'show' }, ({ screen: next }) => {
+          this.#entry = entry;
+          this.#show(next);
+        })
         .with({ kind: 'reportError' }, ({ detail }) => current?.reportFolderError(detail))
         .with({ kind: 'stay' }, () => {})
         .exhaustive();
     });
   }
 
-  /** «Riprendi»: la copia non scaricata torna aperta, ancora da scaricare. */
-  #recover(): void {
-    const copy = this.#recoverable;
+  /** «Nuova nota» (telefono): una nota vuota in memoria, editor col cursore. */
+  #newNote(): void {
+    const name = this.#i18n!.t('mobile.untitled');
+    this.#chooseFile(async () => newNoteFile(name), 'write');
+  }
+
+  /** «Riprendi»: la copia non scaricata (quella con la chiave data, o la più recente) torna aperta, ancora da scaricare. */
+  #recover(key: string | null): void {
+    const copy = (key !== null ? this.#recents.find((c) => c.key === key) : null) ?? this.#recoverable;
     if (!copy) return;
     this.#chooseFile(async () => {
       const file = await this.#deps.recoverFile(copy);
+      this.#recents = this.#recents.filter((c) => c !== copy);
       if (this.#recoverable === copy) this.#recoverable = null;
       return file;
-    });
+    }, 'write');
   }
 
   /** Il pulsante con il nome nella sidebar: un'altra cartella, o un altro file se è aperto un file singolo. */
@@ -287,17 +302,17 @@ export class HmdApp extends HmdElement {
       .with({ kind: 'unsupported' }, ({ error }) => {
         const s = this.#startScreen(i18n);
         // Le proprietà che il ramo non passa tornano al default (React 19 le azzerava sullo stesso elemento).
-        Object.assign(s, { mode: 'unsupported', reason: this.#deps.unsupportedReason(), error, folderName: '', busy: this.#switching, recoverName: this.#recoverable?.name ?? '' });
+        Object.assign(s, { mode: 'unsupported', reason: this.#deps.unsupportedReason(), error, folderName: '', busy: this.#switching, recoverName: this.#recoverable?.name ?? '', recents: this.#recents });
         return s;
       })
       .with({ kind: 'start' }, ({ error }) => {
         const s = this.#startScreen(i18n);
-        Object.assign(s, { mode: 'start', reason: undefined, error, folderName: '', busy: this.#switching, recoverName: this.#recoverable?.name ?? '' });
+        Object.assign(s, { mode: 'start', reason: undefined, error, folderName: '', busy: this.#switching, recoverName: this.#recoverable?.name ?? '', recents: this.#recents });
         return s;
       })
       .with({ kind: 'resume' }, ({ stored }) => {
         const s = this.#startScreen(i18n);
-        Object.assign(s, { mode: 'resume', reason: undefined, error: undefined, folderName: stored.handle.name, busy: this.#switching, recoverName: this.#recoverable?.name ?? '' });
+        Object.assign(s, { mode: 'resume', reason: undefined, error: undefined, folderName: stored.handle.name, busy: this.#switching, recoverName: this.#recoverable?.name ?? '', recents: this.#recents });
         return s;
       })
       .with({ kind: 'open' }, { kind: 'file' }, (opened) => {
@@ -308,6 +323,7 @@ export class HmdApp extends HmdElement {
           w.workspaceId = opened.kind === 'open' ? opened.stored.workspaceId : opened.workspaceId;
           w.handle = opened.kind === 'open' ? opened.stored.handle : null;
           w.singleFile = opened.kind === 'file' ? opened.file : null;
+          w.entry = this.#entry;
           w.i18n = i18n;
           w.theme = this.#theme;
           w.route = this.#route;
@@ -332,7 +348,7 @@ export class HmdApp extends HmdElement {
   }
 
   #startScreen(i18n: I18nStore): HmdStartScreen {
-    const s = (this.#start ??= el('hmd-start-screen', { on: { 'hmd-start-pick': () => this.#choose(), 'hmd-start-pick-file': () => this.#chooseFile(), 'hmd-start-recover': () => this.#recover(), 'hmd-start-resume': () => this.#resume() } }));
+    const s = (this.#start ??= el('hmd-start-screen', { on: { 'hmd-start-pick': () => this.#choose(), 'hmd-start-pick-file': () => this.#chooseFile(), 'hmd-start-new-note': () => this.#newNote(), 'hmd-start-recover': (event) => this.#recover(event.detail), 'hmd-start-resume': () => this.#resume() } }));
     if (s.i18n !== i18n) s.i18n = i18n;
     return s;
   }

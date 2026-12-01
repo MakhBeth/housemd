@@ -22,7 +22,8 @@ async function openNote(page: Page): Promise<void> {
   await page.getByRole('button', { name: t('start.openFile') }).click();
   await (await chooser).setFiles({ name: 'note.md', mimeType: 'text/markdown', buffer: Buffer.from('# Note\n\nbody') });
   await expect(page.getByRole('button', { name: t('mobile.files') })).toBeVisible();
-  // Il documento caricato: prima c'è lo stato vuoto, con altri pulsanti.
+  // «Apri un file» entra in Anteprima: le prove del workspace partono dall'editor.
+  await page.getByRole('button', { name: t('mode.editor') }).click();
   await expect(page.locator('.cm-content')).toBeVisible();
 }
 
@@ -55,14 +56,12 @@ for (const width of WIDTHS) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: 700 } });
 
-    // RED atteso, lo fa passare il Task 3 (LAB-428): oggi overflow 33 px a 390 e 20 px a 320.
-    test.fixme('LAB-428 T3: start screen has no horizontal overflow', async ({ phone }) => {
+    test('LAB-428 T3: start screen has no horizontal overflow', async ({ phone }) => {
       await phone.goto('/');
       expect(await overflow(phone)).toBe(0);
     });
 
-    // RED atteso, lo fa passare il Task 3: «Apri un file» è alto 39 px.
-    test.fixme('LAB-428 T3: start screen buttons are at least 44x44', async ({ phone }) => {
+    test('LAB-428 T3: start screen buttons are at least 44x44', async ({ phone }) => {
       await phone.goto('/');
       expect(await smallButtons(phone)).toEqual([]);
     });

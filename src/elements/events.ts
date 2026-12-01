@@ -82,12 +82,14 @@ export interface HmdEvents {
   'hmd-settings-section': CustomEvent<{ section: SettingsSection }>;
   /** Impostazioni: larghezze del testo confermate (da salvare e applicare). */
   'hmd-settings-text-width': CustomEvent<{ textWidth: TextWidth }>;
+  /** Schermata iniziale (telefono): scrivere una nota nuova. */
+  'hmd-start-new-note': CustomEvent<null>;
   /** Schermata iniziale: scegliere una cartella (anche «Apri un'altra cartella»). */
   'hmd-start-pick': CustomEvent<null>;
   /** Schermata iniziale: aprire un file singolo (anche senza accesso alle cartelle). */
   'hmd-start-pick-file': CustomEvent<null>;
-  /** Schermata iniziale: riprendere la copia non scaricata di un file singolo. */
-  'hmd-start-recover': CustomEvent<null>;
+  /** Schermata iniziale: riprendere una copia non scaricata di un file singolo (`detail`: la sua chiave; null = la più recente). */
+  'hmd-start-recover': CustomEvent<string | null>;
   /** Schermata iniziale: riprendere l'accesso alla cartella ricordata. */
   'hmd-start-resume': CustomEvent<null>;
   /** Albero dei file: voce del menu ⋯ scelta (`node`: la riga del menu; null solo prima di aprirlo). */

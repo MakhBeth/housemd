@@ -77,6 +77,11 @@ export function memoryFile(
   };
 }
 
+/** Nota nuova (telefono): vuota, in memoria, senza niente da scaricare finché non si scrive. */
+export function newNoteFile(name: string, now: () => number = Date.now): MemoryFile {
+  return memoryFile({ name, blob: new Blob([], { type: 'text/markdown' }), lastModified: now(), pending: false }, now);
+}
+
 export function isMemoryFile(file: SingleFile | null): file is MemoryFile {
   return !!file && !file.writesToDisk;
 }

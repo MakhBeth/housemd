@@ -27,3 +27,11 @@ test('a copy to recover: a last secondary button in every mode', () => {
   assert.deepEqual(startView({ mode: 'start', recover: true }).buttons, ['pick', 'pick-file', 'recover']);
   assert.deepEqual(startView({ mode: 'unsupported', recover: true }).buttons, ['pick-file', 'recover']);
 });
+
+test('phone: new note first, then open a file, in every mode; the unsupported reason is not shown, an open error is', () => {
+  for (const mode of ['start', 'resume', 'unsupported'] as const) {
+    assert.deepEqual(startView({ mode, reason: 'firefox', phone: true }), { message: null, buttons: ['new-note', 'pick-file'] });
+  }
+  assert.deepEqual(startView({ mode: 'unsupported', phone: true, error: 'boom' }), { message: { key: 'start.openError', params: { detail: 'boom' } }, buttons: ['new-note', 'pick-file'] });
+  assert.deepEqual(startView({ mode: 'start', phone: true, recover: true }).buttons, ['new-note', 'pick-file', 'recover']);
+});

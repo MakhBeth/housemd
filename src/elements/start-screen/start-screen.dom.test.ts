@@ -141,3 +141,59 @@ test('a language change relabels in place; detached, it no longer does', async (
   assert.equal(other.buttons()[0].textContent, EN_MESSAGES['start.openFolder']);
   el.remove();
 });
+
+function fakePhone(matches: boolean): void {
+  (window as unknown as { matchMedia: (query: string) => MediaQueryList }).matchMedia = (media) =>
+    ({ matches, media, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+}
+
+test('phone: «New note» (primary) then «Open a file», no folder button, each with its event', () => {
+  fakePhone(true);
+  try {
+    const { el, buttons } = mount();
+    const events: string[] = [];
+    el.addEventListener('hmd-start-new-note', () => events.push('new'));
+    el.addEventListener('hmd-start-pick-file', () => events.push('file'));
+    assert.deepEqual(buttons().map((b) => [b.className, b.textContent]), [
+      ['primary', EN_MESSAGES['mobile.newNote']],
+      ['secondary', EN_MESSAGES['start.openFile']],
+    ]);
+    buttons().forEach((b) => b.click());
+    assert.deepEqual(events, ['new', 'file']);
+    el.remove();
+  } finally {
+    fakePhone(false);
+  }
+});
+
+test('phone: «Recent» lists at most 5 copies below the actions, each with «Resume <name>»; none, no heading', () => {
+  fakePhone(true);
+  try {
+    const { el } = mount();
+    assert.equal(el.querySelector('.recents'), null);
+    const picked: string[] = [];
+    el.addEventListener('hmd-start-recover', (event) => picked.push((event as CustomEvent<string>).detail));
+    el.recents = Array.from({ length: 7 }, (_, i) => ({ key: `s${i}/n${i}.md`, name: `n${i}.md` }));
+    const section = el.querySelector('.recents')!;
+    assert.equal(section.querySelector('h2')!.textContent, EN_MESSAGES['mobile.recent']);
+    const items = [...section.querySelectorAll('button')];
+    assert.equal(items.length, 5);
+    assert.equal(items[0].textContent, t('mobile.resumeNote', { file: 'n0.md' }));
+    assert.ok(el.querySelector('button.secondary')!.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING);
+    items[1].click();
+    assert.deepEqual(picked, ['s1/n1.md']);
+    el.recents = [];
+    assert.equal(el.querySelector('.recents'), null);
+    el.remove();
+  } finally {
+    fakePhone(false);
+  }
+});
+
+test('desktop: no «Recent» list and no «New note»', () => {
+  const { el, buttons } = mount();
+  el.recents = [{ key: 's/n.md', name: 'n.md' }];
+  assert.equal(el.querySelector('.recents'), null);
+  assert.ok(!buttons().some((b) => b.textContent === EN_MESSAGES['mobile.newNote']));
+  el.remove();
+});
