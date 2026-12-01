@@ -409,11 +409,6 @@
         min-height: 44px;
       }
 
-      .pane,
-      .empty .primary {
-        min-height: 0;
-      }
-
       .primary {
         min-height: 44px;
       }

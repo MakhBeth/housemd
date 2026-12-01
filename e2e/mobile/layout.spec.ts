@@ -22,6 +22,8 @@ async function openNote(page: Page): Promise<void> {
   await page.getByRole('button', { name: t('start.openFile') }).click();
   await (await chooser).setFiles({ name: 'note.md', mimeType: 'text/markdown', buffer: Buffer.from('# Note\n\nbody') });
   await expect(page.getByRole('button', { name: t('mobile.files') })).toBeVisible();
+  // Il documento caricato: prima c'è lo stato vuoto, con altri pulsanti.
+  await expect(page.locator('.cm-content')).toBeVisible();
 }
 
 const overflow = (page: Page): Promise<number> =>
