@@ -686,3 +686,82 @@ test('a folder: no Download button and no single file note', async () => {
   assert.equal(el.querySelector('.singleFileNote'), null);
   assert.equal(el.querySelector('aside .folder')!.hasAttribute('aria-label'), false);
 });
+
+/** matchMedia finto: `set(true)` porta il workspace a telefono, come un ridimensionamento. */
+function fakePhone(matches: boolean) {
+  const listeners = new Set<() => void>();
+  const media = {
+    matches,
+    media: '',
+    addEventListener: (_: string, fn: () => void) => void listeners.add(fn),
+    removeEventListener: (_: string, fn: () => void) => void listeners.delete(fn),
+  };
+  (window as unknown as { matchMedia: () => unknown }).matchMedia = () => media;
+  return (value: boolean) => {
+    media.matches = value;
+    listeners.forEach((fn) => fn());
+  };
+}
+
+test('on a phone: the host has `phone`, no sidebar or separator, and the selector has only Editor and Preview', async () => {
+  const set = fakePhone(true);
+  try {
+    const { el, workspace, button } = await mount();
+    await workspace.openFile('a.md');
+    assert.ok(el.hasAttribute('phone'));
+    assert.equal(el.querySelector('aside'), null);
+    assert.equal(el.querySelector('.resizer'), null);
+    assert.equal((el.querySelector('.layout') as HTMLElement).style.gridTemplateColumns, 'minmax(0, 1fr)');
+    assert.deepEqual([...el.querySelectorAll('.modes button')].map((b) => b.getAttribute('aria-label')), [EN_MESSAGES['mode.editor'], EN_MESSAGES['mode.preview']]);
+    // «Divisa» nelle preferenze: a telefono si vede l'editor da solo.
+    assert.deepEqual([...el.querySelector('.panes')!.children].map((c) => c.firstElementChild!.localName), ['hmd-editor']);
+    button(EN_MESSAGES['mode.preview']).click();
+    assert.deepEqual([...el.querySelector('.panes')!.children].map((c) => c.firstElementChild!.localName), ['hmd-preview']);
+    set(false);
+    assert.ok(!el.hasAttribute('phone'));
+    assert.ok(el.querySelector('aside'));
+  } finally {
+    fakePhone(false);
+  }
+});
+
+test('on a phone: Files opens the file view with the focus on its first control, choosing a file closes it, the focus goes back to Files', async () => {
+  fakePhone(true);
+  try {
+    const { el, workspace } = await mount();
+    await workspace.openFile('a.md');
+    const files = () => [...el.querySelectorAll('button')].find((b) => b.textContent === EN_MESSAGES['mobile.files'])!;
+    files().focus();
+    files().click();
+    const aside = el.querySelector('aside')!;
+    assert.ok(aside);
+    assert.equal(el.querySelector('.layout')!.getAttribute('data-files'), '');
+    await waitFor(() => document.activeElement === aside.querySelector('button'));
+    assert.equal(aside.querySelector('button')!.getAttribute('aria-label'), EN_MESSAGES['mobile.closeFiles']);
+    aside.querySelector<HTMLButtonElement>('button')!.click();
+    assert.equal(el.querySelector('aside'), null);
+    await waitFor(() => document.activeElement === files());
+    files().click();
+    el.querySelector<HTMLButtonElement>('aside [data-tree-item="b.md"]')!.click();
+    await waitFor(() => workspace.getState().doc?.path === 'b.md');
+    assert.equal(el.querySelector('aside'), null);
+  } finally {
+    fakePhone(false);
+  }
+});
+
+test('on a phone: the header keeps Files, the name and Download; the rest is in the More menu', async () => {
+  fakePhone(true);
+  try {
+    const singleFile = memoryFile({ name: 'note.md', blob: new Blob(['# Note']), lastModified: 0 });
+    const { el, workspace } = await mount({ files: {}, singleFile });
+    await workspace.openFile('note.md');
+    const outside = [...el.querySelectorAll('.toolbar > .actions > button')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
+    assert.deepEqual(outside, [EN_MESSAGES['toolbar.download'], EN_MESSAGES['mobile.more']]);
+    const menu = el.querySelector('.moreMenu')!;
+    assert.deepEqual([...menu.querySelectorAll(':scope > button')].map((b) => b.getAttribute('aria-label')), [EN_MESSAGES['toolbar.history'], EN_MESSAGES['toolbar.export'], EN_MESSAGES['toolbar.saveAll'], EN_MESSAGES['toolbar.focus'], EN_MESSAGES['toolbar.settings']]);
+    assert.ok(menu.querySelector('hmd-theme-switcher'));
+  } finally {
+    fakePhone(false);
+  }
+});

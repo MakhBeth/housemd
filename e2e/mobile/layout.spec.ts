@@ -21,7 +21,7 @@ async function openNote(page: Page): Promise<void> {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: t('start.openFile') }).click();
   await (await chooser).setFiles({ name: 'note.md', mimeType: 'text/markdown', buffer: Buffer.from('# Note\n\nbody') });
-  await expect(page.getByRole('navigation', { name: t('tree.label') })).toBeAttached();
+  await expect(page.getByRole('button', { name: t('mobile.files') })).toBeVisible();
 }
 
 const overflow = (page: Page): Promise<number> =>
@@ -65,23 +65,39 @@ for (const width of WIDTHS) {
       expect(await smallButtons(phone)).toEqual([]);
     });
 
-    // Oggi la pagina non scorre a 390 px (verde, resta come guardia) ma a 320 px sì (7 px): RED atteso, lo fa passare il Task 2.
-    const workspaceOverflow = width === 320 ? test.fixme : test;
-    workspaceOverflow('LAB-428 T2: workspace has no horizontal overflow', async ({ phone }) => {
+    test('LAB-428 T2: workspace has no horizontal overflow', async ({ phone }) => {
       await openNote(phone);
       expect(await overflow(phone)).toBe(0);
     });
 
-    // RED atteso, lo fa passare il Task 2.
-    test.fixme('LAB-428 T2: workspace buttons are at least 44x44', async ({ phone }) => {
+    test('LAB-428 T2: workspace buttons are at least 44x44', async ({ phone }) => {
       await openNote(phone);
       expect(await smallButtons(phone)).toEqual([]);
     });
 
-    // RED atteso, lo fa passare il Task 2.
-    test.fixme('LAB-428 T2: editor and inputs use at least 16px text', async ({ phone }) => {
+    test('LAB-428 T2: editor and inputs use at least 16px text', async ({ phone }) => {
       await openNote(phone);
       expect([...(await smallFonts(phone, '.cm-content')), ...(await smallFonts(phone, 'input, textarea, select'))]).toEqual([]);
+    });
+
+    test('LAB-428 T2: the file view is full screen, with 44px targets, and closes on choosing a file', async ({ phone }) => {
+      await openNote(phone);
+      await phone.getByRole('button', { name: t('mobile.files') }).click();
+      await expect(phone.getByRole('button', { name: t('mobile.closeFiles') })).toBeFocused();
+      expect(await overflow(phone)).toBe(0);
+      expect(await smallButtons(phone)).toEqual([]);
+      await phone.getByRole('button', { name: 'note.md', exact: true }).click();
+      await expect(phone.getByRole('navigation', { name: t('tree.label') })).toBeHidden();
+      await expect(phone.getByRole('button', { name: t('mobile.files') })).toBeFocused();
+    });
+
+    test('LAB-428 T2: the header keeps Download; the rest is in More', async ({ phone }) => {
+      await openNote(phone);
+      await expect(phone.getByRole('button', { name: t('toolbar.download') })).toBeVisible();
+      await expect(phone.getByRole('button', { name: t('toolbar.settings') })).toBeHidden();
+      await phone.getByRole('button', { name: t('mobile.more') }).click();
+      await expect(phone.getByRole('button', { name: t('toolbar.settings') })).toBeVisible();
+      expect(await overflow(phone)).toBe(0);
     });
   });
 }

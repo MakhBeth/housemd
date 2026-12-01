@@ -28,6 +28,9 @@
   :root {
     color-scheme: light dark;
 
+    /* Telefono: larghezza < 600px. Le media query non leggono var(): il valore (599px) è scritto a mano nei fogli, e in PHONE_QUERY (workspace/layout.ts). */
+    --bp-phone: 600px;
+
     --c-bg: light-dark(#fbfaf7, #16161a);
     --c-surface: light-dark(#ffffff, #1e1e24);
     --c-sidebar: light-dark(#f3f1ec, #1a1a1f);

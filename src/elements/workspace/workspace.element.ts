@@ -42,7 +42,7 @@ import type { BannerItem, HmdBanner } from '../banner/banner.element';
 import { openAiSession, browserAiSessionDeps, type AiSessionWorkspace } from './aiSession';
 import { dialogFor, type TreeAction } from './dialogFor';
 import { allowedInSettings } from './keymap';
-import { clampWidth, gridColumns, MODES, nextPaneMode, PANE_MODES, panesMode, resizeByKey, sidePanel, WIDTH_LIMITS, type Mode, type PaneMode } from './layout';
+import { clampWidth, gridColumns, MODES, nextPaneMode, PANE_MODES, panesMode, phoneMode, PHONE_MODES, PHONE_QUERY, resizeByKey, sidePanel, WIDTH_LIMITS, type Mode, type PaneMode } from './layout';
 import { saveIndicator } from './saveIndicator';
 import { runTreeDialog } from './treeDialogs';
 import { AI_ERROR_PREFIX, aiErrorItems, docKey, folderBlocker, historyBlocker, noticeRoutes, reopenPlan, shownMode, noticeTarget, unloadNeedsConfirm } from './workspaceView';
@@ -59,6 +59,13 @@ interface Parts {
   layout: HTMLDivElement;
   main: HTMLElement;
   toggle: HTMLButtonElement;
+  /** Telefono: «File» al posto del pulsante della sidebar (apre la vista File a tutto schermo). */
+  filesButton: HTMLButtonElement;
+  lead: HTMLDivElement;
+  actions: HTMLDivElement;
+  /** Telefono: «Altro» e il suo menu con le azioni che non stanno nella testata. */
+  moreButton: HTMLButtonElement;
+  moreMenu: HTMLDivElement;
   path: HTMLSpanElement;
   modes: HTMLDivElement;
   modeButtons: Map<Mode, HTMLButtonElement>;
@@ -161,6 +168,10 @@ export class HmdWorkspace extends HmdElement {
   #mode: Mode = 'split';
   #lastPane: PaneMode = 'split';
   #sidebarOpen = true;
+  /** Telefono (`PHONE_QUERY`): niente sidebar nella griglia, una regione per volta. */
+  #phone = false;
+  /** A telefono la sidebar è la vista File a tutto schermo. */
+  #filesOpen = false;
   #sidebarWidth = WIDTH_LIMITS.sidebar.initial;
   #aiWidth = WIDTH_LIMITS.ai.initial;
   #textWidth: TextWidth = { editor: null, preview: null };
@@ -312,6 +323,15 @@ export class HmdWorkspace extends HmdElement {
       this.append(this.#parts.layout, this.#parts.deferredAnnounce);
     }
     this.#signal = signal;
+    const media = window.matchMedia(PHONE_QUERY);
+    const syncPhone = (): void => {
+      this.#phone = media.matches;
+      this.toggleAttribute('phone', media.matches);
+      this.#loop.update();
+    };
+    this.#phone = media.matches;
+    this.toggleAttribute('phone', media.matches);
+    media.addEventListener('change', syncPhone, { signal });
     this.#dialogs ??= new AbortController();
     const { workspace, i18n, route } = { workspace: this.#workspace, i18n: this.#i18n, route: this.#route };
     if (!workspace || !i18n || !route) return;
@@ -392,7 +412,8 @@ export class HmdWorkspace extends HmdElement {
   }
 
   get #shown(): Mode {
-    return shownMode(this.#mode, !!this.#ai);
+    const shown = shownMode(this.#mode, !!this.#ai);
+    return this.#phone ? phoneMode(shown) : shown;
   }
 
   /** Scorciatoie globali: vedi src/ui/shortcuts.ts. */
@@ -425,9 +446,20 @@ export class HmdWorkspace extends HmdElement {
   }
 
   #setSidebar(open: boolean): void {
+    if (this.#phone) {
+      this.#setFiles(open);
+      return;
+    }
     this.#sidebarOpen = open;
     writePref('sidebarOpen', open);
     this.#loop.update();
+  }
+
+  /** Telefono: apre o chiude la vista File; il focus va al primo controllo e al ritorno al pulsante «File». */
+  #setFiles(open: boolean): void {
+    this.#filesOpen = open;
+    this.#loop.update();
+    (open ? this.#slots.aside?.querySelector('button') : this.#parts?.filesButton)?.focus();
   }
 
   /** Accende o spegne la modalità focus; dalla scorciatoia (`said`) il pulsante non ha il focus e si annuncia il nuovo stato. */
@@ -456,7 +488,8 @@ export class HmdWorkspace extends HmdElement {
 
   #openFile(path: string, terms: string[] = NO_TERMS): Promise<void> {
     this.#highlight = terms;
-    this.#loop.update();
+    if (this.#phone && this.#filesOpen) this.#setFiles(false);
+    else this.#loop.update();
     return this.#workspace!.openFile(path);
   }
 
@@ -542,6 +575,11 @@ export class HmdWorkspace extends HmdElement {
       layout: el('div', { class: 'layout' }),
       main: el('main', { class: 'main' }),
       toggle: el('button', { class: 'iconButton tooltip', on: { click: () => this.#setSidebar(!this.#sidebarOpen) } }, icon('sidebarOpen')),
+      filesButton: el('button', { class: 'filesButton', on: { click: () => this.#setFiles(true) } }),
+      lead: el('div', { class: 'lead' }),
+      actions: el('div', { class: 'actions' }),
+      moreButton: el('button', { class: 'iconButton moreButton', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, icon('more')),
+      moreMenu: el('div', { class: 'moreMenu', popover: 'auto' }),
       path: el('span', { class: 'path' }),
       modes: el('div', { class: 'modes', role: 'group' }),
       modeButtons,
@@ -587,11 +625,20 @@ export class HmdWorkspace extends HmdElement {
     const themeSwitcher = el('hmd-theme-switcher');
     themeSwitcher.store = this.#theme;
     themeSwitcher.i18n = this.#i18n;
-    parts.toolbar.append(
-      el('div', { class: 'lead' }, parts.toggle, parts.path),
-      parts.modes,
-      el('div', { class: 'actions' }, parts.saveState, parts.history, parts.exportPdf, parts.download, parts.saveAll, parts.focus, themeSwitcher, parts.settings),
-    );
+    parts.lead.append(parts.toggle, parts.path);
+    parts.actions.append(parts.saveState, parts.history, parts.exportPdf, parts.download, parts.saveAll, parts.focus, themeSwitcher, parts.settings);
+    parts.moreButton.style.setProperty('anchor-name', '--housemd-more');
+    parts.moreButton.addEventListener('click', () => (parts.moreMenu.matches(':popover-open') ? parts.moreMenu.hidePopover() : parts.moreMenu.showPopover()));
+    parts.moreMenu.addEventListener('click', (event) => {
+      if ((event.target as Element).closest('button')?.parentElement === parts.moreMenu) parts.moreMenu.hidePopover();
+    });
+    parts.moreMenu.addEventListener('toggle', (event) => {
+      const open = (event as ToggleEvent).newState === 'open';
+      parts.moreButton.setAttribute('aria-expanded', String(open));
+      if (open) requestAnimationFrame(() => parts.moreMenu.querySelector('button')?.focus());
+      else if (document.activeElement === document.body || parts.moreMenu.contains(document.activeElement)) parts.moreButton.focus();
+    });
+    parts.toolbar.append(parts.lead, parts.modes, parts.actions);
     parts.main.append(parts.toolbar);
     return parts;
   }
@@ -705,10 +752,12 @@ export class HmdWorkspace extends HmdElement {
     const panel = sidePanel(shown);
     const width = shown === 'ai' ? this.#aiWidth : this.#sidebarWidth;
     parts.layout.inert = settingsOpen;
-    const columns = gridColumns(this.#sidebarOpen, width);
+    const phone = this.#phone;
+    const columns = gridColumns(this.#sidebarOpen, width, phone);
     if (parts.layout.style.gridTemplateColumns !== columns) parts.layout.style.gridTemplateColumns = columns;
-    const aside = this.#slot('aside', this.#sidebarOpen, () => el('aside', { class: 'sidebar' }));
-    const resizer = this.#slot('resizer', this.#sidebarOpen, () =>
+    toggleAttr(parts.layout, 'data-files', phone && this.#filesOpen, '');
+    const aside = this.#slot('aside', phone ? this.#filesOpen : this.#sidebarOpen, () => el('aside', { class: 'sidebar' }));
+    const resizer = this.#slot('resizer', this.#sidebarOpen && !phone, () =>
       el('div', {
         class: 'resizer',
         role: 'separator',
@@ -725,7 +774,7 @@ export class HmdWorkspace extends HmdElement {
       toggleAttr(resizer, 'aria-valuemin', true, String(WIDTH_LIMITS[panel].min));
       toggleAttr(resizer, 'aria-valuemax', true, String(WIDTH_LIMITS[panel].max));
     }
-    place(parts.layout, [...(aside && resizer ? [aside, resizer] : []), parts.main]);
+    place(parts.layout, [...(aside && (resizer || phone) ? [aside] : []), ...(aside && resizer ? [resizer] : []), parts.main]);
 
     // Barra degli strumenti.
     const sidebarLabel = this.#sidebarOpen ? t('sidebar.hide') : t('sidebar.show');
@@ -738,8 +787,15 @@ export class HmdWorkspace extends HmdElement {
       parts.toggle.dataset.icon = toggleIcon;
     }
     setText(parts.path, doc?.path ?? t('toolbar.noFile'));
+    setText(parts.filesButton, t('mobile.files'));
+    toggleAttr(parts.moreButton, 'aria-label', true, t('mobile.more'));
+    place(parts.lead, [phone ? parts.filesButton : parts.toggle, parts.path]);
+    const barActions = [parts.history, parts.exportPdf, parts.saveAll, parts.focus, parts.toolbar.querySelector('hmd-theme-switcher')!, parts.settings];
+    place(parts.actions, phone ? [parts.saveState, parts.download, parts.moreButton] : [parts.saveState, barActions[0], barActions[1], parts.download, ...barActions.slice(2)]);
+    place(parts.toolbar, phone ? [parts.lead, parts.modes, parts.actions, parts.moreMenu] : [parts.lead, parts.modes, parts.actions]);
+    place(parts.moreMenu, phone ? barActions : []);
     toggleAttr(parts.modes, 'aria-label', true, t('toolbar.modes'));
-    const modes = ai ? MODES : PANE_MODES;
+    const modes = phone ? PHONE_MODES : ai ? MODES : PANE_MODES;
     for (const m of modes) {
       const button = parts.modeButtons.get(m.id)!;
       toggleAttr(button, 'aria-pressed', true, String(shown === m.id));
@@ -974,7 +1030,7 @@ export class HmdWorkspace extends HmdElement {
     newFile.hidden = single;
     newFolder.hidden = single;
     this.#slots.newFile = single ? undefined : newFile;
-    for (const [button, label] of [[hide, t('sidebar.hide')], [newFile, t('file.new')], [newFolder, t('folder.new')]] as const) {
+    for (const [button, label] of [[hide, t(this.#phone ? 'mobile.closeFiles' : 'sidebar.hide')], [newFile, t('file.new')], [newFolder, t('folder.new')]] as const) {
       toggleAttr(button, 'aria-label', true, label);
       toggleAttr(button, 'data-tooltip', true, label);
     }

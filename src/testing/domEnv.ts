@@ -25,3 +25,7 @@ for (const name of GLOBALS) {
 
 // jsdom non decodifica le immagini: `decode()` (Chromium) si risolve subito.
 (dom.window.HTMLImageElement.prototype as { decode?: () => Promise<void> }).decode ??= () => Promise.resolve();
+
+// jsdom non ha matchMedia: di base nessuna media query corrisponde (desktop).
+(dom.window as unknown as { matchMedia: (query: string) => MediaQueryList }).matchMedia ??= (media) =>
+  ({ matches: false, media, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
