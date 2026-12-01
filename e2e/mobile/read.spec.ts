@@ -102,10 +102,14 @@ for (const width of [320, 390]) {
       expect(await top()).toBeLessThanOrEqual(25);
 
       await phone.getByRole('button', { name: t('mode.preview') }).click();
-      await expect(heading).toBeInViewport();
-      const y = (await heading.boundingBox())!.y;
-      const scrollerTop = (await phone.locator('hmd-preview .scroller').boundingBox())!.y;
-      expect(Math.abs(y - scrollerTop)).toBeLessThan(120);
+      // Il ripristino è asincrono (la vista nuova si dispone prima): si rilegge finché il titolo è in cima.
+      await expect
+        .poll(async () => {
+          const box = await heading.boundingBox();
+          const scrollerBox = await phone.locator('hmd-preview .scroller').boundingBox();
+          return box && scrollerBox ? Math.abs(box.y - scrollerBox.y) : Infinity;
+        })
+        .toBeLessThan(120);
     });
 
     test('LAB-428 T5: pressing the active mode again does not stop tracking the reading point', async ({ phone }) => {
