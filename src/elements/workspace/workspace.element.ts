@@ -174,6 +174,10 @@ export class HmdWorkspace extends HmdElement {
   #sidebarOpen = true;
   /** Telefono (`PHONE_QUERY`): niente sidebar nella griglia, una regione per volta. */
   #phone = false;
+  /** Riga in cima alla vista (0-based): a telefono passa da un riquadro all'altro, che nasce da zero. */
+  #readLine = 0;
+  #carryLine = false;
+  #restoring = new WeakSet<Element>();
   /** Come si entra (telefono): `write` = editor col cursore, `read` = Anteprima; null = come prima. */
   #entry: 'write' | 'read' | null = null;
   #entryFocus = false;
@@ -509,6 +513,7 @@ export class HmdWorkspace extends HmdElement {
     // La chat sta nella sidebar: entrando in AI la si apre.
     else this.#setSidebar(true);
     this.#mode = next;
+    this.#carryLine = this.#phone;
     writePref('mode', next);
     this.#loop.update();
   }
@@ -763,6 +768,7 @@ export class HmdWorkspace extends HmdElement {
         'hmd-doc-change': (event) => this.#docChanged(event.detail.changes, event.detail),
         'hmd-selection': (event) => this.#onSelection(event.detail.range),
         'hmd-top-line': (event) => {
+          this.#trackLine(event.detail.line);
           if (this.#shown === 'split') this.#slots.previewPane?.querySelector('hmd-preview')?.scrollToLine(event.detail.line);
         },
       },
@@ -1245,6 +1251,7 @@ export class HmdWorkspace extends HmdElement {
         el('hmd-preview', {
           on: {
             'hmd-top-line': (event) => {
+              this.#trackLine(event.detail.line);
               if (this.#shown === 'split') (this.#slots.editorPane?.firstElementChild as HmdEditor | undefined)?.scrollToLine(event.detail.line);
             },
             'hmd-open-wiki': (event) => {
@@ -1268,12 +1275,35 @@ export class HmdWorkspace extends HmdElement {
       assign(preview, 'highlight', this.#highlight);
       assign(preview, 'i18n', i18n);
     }
+    if (this.#carryLine && this.#phone) {
+      const pane = (editorPane ?? previewPane)?.firstElementChild;
+      if (pane && !this.#restoring.has(pane)) {
+        this.#restoring.add(pane);
+        this.#restoreLine(pane as HmdEditor | HmdPreview);
+      }
+    }
     place(panes, [...(editorPane ? [editorPane] : []), ...(historyPane ? [historyPane] : previewPane ? [previewPane] : [])]);
     if (this.#entryFocus && editorPane) {
       this.#entryFocus = false;
       const editor = editorPane.firstElementChild as HmdEditor;
       requestAnimationFrame(() => editor.focus());
     }
+  }
+
+  /** Finché il riquadro nuovo non è stato portato alla riga di prima, il suo scroll iniziale non la sovrascrive. */
+  #trackLine(line: number): void {
+    if (!this.#carryLine) this.#readLine = line;
+  }
+
+  /** A telefono Editor e Anteprima si alternano: il riquadro appena creato riparte dalla riga che si leggeva. */
+  #restoreLine(pane: HmdEditor | HmdPreview): void {
+    const line = this.#readLine;
+    const settle = (): void => {
+      pane.scrollToLine(line);
+      requestAnimationFrame(() => (this.#carryLine = false));
+    };
+    if ('ready' in pane) void pane.ready().then(settle);
+    else requestAnimationFrame(() => requestAnimationFrame(settle));
   }
 
   #createSettings(): HmdSettings {

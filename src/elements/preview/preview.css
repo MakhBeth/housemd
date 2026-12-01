@@ -103,6 +103,21 @@
       margin: 2em 0;
     }
 
+    /* Telefono (--bp-phone, vedi global.css): tutta la larghezza, tabelle e codice scorrono nel loro riquadro. */
+    @media (max-width: 599px) {
+      :scope > .scroller > .prose {
+        max-width: 70ch;
+        padding: 16px 16px 40vh;
+        line-height: 1.6;
+      }
+
+      .prose pre,
+      .prose table {
+        max-width: 100%;
+        overflow-x: auto;
+      }
+    }
+
     /* Foglio di stampa: tema chiaro (global.css), nessuno scroller, interruzioni di pagina sensate. */
     @media print {
       :scope > .scroller {
