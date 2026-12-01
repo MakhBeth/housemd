@@ -512,8 +512,10 @@ export class HmdWorkspace extends HmdElement {
     if (next !== 'ai') this.#lastPane = next;
     // La chat sta nella sidebar: entrando in AI la si apre.
     else this.#setSidebar(true);
+    const before = this.#shown;
     this.#mode = next;
-    this.#carryLine = this.#phone;
+    // Premere la vista già attiva non ricrea nessun riquadro: niente da riportare.
+    this.#carryLine = this.#phone && this.#shown !== before;
     writePref('mode', next);
     this.#loop.update();
   }

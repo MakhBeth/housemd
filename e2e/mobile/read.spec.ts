@@ -107,5 +107,19 @@ for (const width of [320, 390]) {
       const scrollerTop = (await phone.locator('hmd-preview .scroller').boundingBox())!.y;
       expect(Math.abs(y - scrollerTop)).toBeLessThan(120);
     });
+
+    test('LAB-428 T5: pressing the active mode again does not stop tracking the reading point', async ({ phone }) => {
+      await openFile(phone);
+      await phone.getByRole('button', { name: t('mode.editor') }).click();
+      await phone.getByRole('button', { name: t('mode.preview') }).click();
+      await expect(phone.locator('hmd-preview .prose')).toBeVisible();
+      await phone.waitForTimeout(300);
+      await phone.getByRole('button', { name: t('mode.preview') }).click();
+      const heading = phone.getByRole('heading', { name: 'Section 25', exact: true });
+      await heading.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await phone.waitForTimeout(300);
+      await phone.getByRole('button', { name: t('mode.editor') }).click();
+      await expect.poll(() => phone.evaluate(() => document.querySelector('.cm-scroller')!.scrollTop)).toBeGreaterThan(1000);
+    });
   });
 }
