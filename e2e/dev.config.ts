@@ -17,7 +17,13 @@ export default defineConfig<AppOptions>({
   ...base,
   outputDir: '../test-results/dev',
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../playwright-report/dev' }]],
+  // Il `testIgnore` del progetto sostituisce quello globale: l'esclusione va ripetuta. Solo desktop: i
+  // progetti mobile hanno la loro suite (`test:e2e:mobile`).
   testIgnore: ['**/visual.spec.ts'],
+  projects: base.projects?.filter((project) => project.name === 'chromium').map((project) => ({
+    ...project,
+    testIgnore: [...[project.testIgnore ?? []].flat(), '**/visual.spec.ts'],
+  })),
   grepInvert: /applies dark before the app starts/,
   use: { ...base.use, baseURL: `http://localhost:${PORT}`, failOnConsole: true },
   webServer: {
