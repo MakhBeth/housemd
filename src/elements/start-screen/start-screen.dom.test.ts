@@ -197,3 +197,23 @@ test('desktop: no «Recent» list and no «New note»', () => {
   assert.ok(!buttons().some((b) => b.textContent === EN_MESSAGES['mobile.newNote']));
   el.remove();
 });
+
+test('phone: «Recent» buttons keep the focus across renders (busy, note, same copies), and same-name copies are numbered', () => {
+  fakePhone(true);
+  try {
+    const { el } = mount();
+    el.recents = [{ key: 'a/Untitled.md', name: 'Untitled.md' }, { key: 'b/Untitled.md', name: 'Untitled.md' }, { key: 'c/x.md', name: 'x.md' }];
+    const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('.recents button')];
+    assert.deepEqual(buttons().map((b) => b.textContent), [t('mobile.resumeNote', { file: 'Untitled.md (1)' }), t('mobile.resumeNote', { file: 'Untitled.md (2)' }), t('mobile.resumeNote', { file: 'x.md' })]);
+    const second = buttons()[1];
+    second.focus();
+    el.busy = true;
+    second.click();
+    el.recents = [...el.recents];
+    assert.equal(document.activeElement, second);
+    assert.equal(buttons()[1], second);
+    el.remove();
+  } finally {
+    fakePhone(false);
+  }
+});

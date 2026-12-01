@@ -28,6 +28,7 @@ export class HmdStartScreen extends HmdElement {
   #busy = false;
   #phone = false;
   #recents: readonly RecentCopy[] = [];
+  #recentItems = new Map<string, { li: HTMLLIElement; button: HTMLButtonElement }>();
   #i18n: I18nStore | null = null;
   /** Un pulsante è stato attivato durante un cambio: la nota resta finché il cambio dura. */
   #note = false;
@@ -143,10 +144,26 @@ export class HmdStartScreen extends HmdElement {
     // «Recenti» sotto le azioni: senza copie niente titolo.
     if (recents.length > 0) {
       setText(parts.recentsTitle, i18n.t('mobile.recent'));
-      parts.recentsList.replaceChildren(
-        ...recents.map((copy) => el('li', {}, el('button', { class: 'secondary', on: { click: () => this.#activate('hmd-start-recover', copy.key) } }, i18n.t('mobile.resumeNote', { file: copy.name })))),
-      );
-      anchor.after(parts.recents);
+      // I pulsanti si riusano per chiave e la lista si tocca solo se l'ordine cambia: il focus non si perde mai.
+      const seen = new Map<string, number>();
+      const items = recents.map((copy) => {
+        const same = recents.filter((c) => c.name === copy.name).length;
+        const n = (seen.get(copy.name) ?? 0) + 1;
+        seen.set(copy.name, n);
+        let item = this.#recentItems.get(copy.key);
+        if (!item) {
+          const button = el('button', { class: 'secondary', on: { click: () => this.#activate('hmd-start-recover', copy.key) } });
+          item = { li: el('li', {}, button), button };
+          this.#recentItems.set(copy.key, item);
+        }
+        // Omonimi (note nuove senza titolo): un numero le distingue anche a voce.
+        setText(item.button, i18n.t('mobile.resumeNote', { file: same > 1 ? `${copy.name} (${n})` : copy.name }));
+        return item.li;
+      });
+      for (const key of [...this.#recentItems.keys()]) if (!recents.some((c) => c.key === key)) this.#recentItems.delete(key);
+      const current = [...parts.recentsList.children];
+      if (current.length !== items.length || items.some((li, i) => li !== current[i])) parts.recentsList.replaceChildren(...items);
+      if (anchor.nextElementSibling !== parts.recents) anchor.after(parts.recents);
     } else parts.recents.remove();
     toggleAttr(parts.main, 'data-busy', this.#busy, '');
     if (!this.#busy) this.#note = false;
