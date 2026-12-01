@@ -215,10 +215,19 @@ export class HmdAiComposer extends HmdElement {
 
   #onInput(): void {
     const value = this.#parts!.input.value;
+    this.#invalidatePrepare();
     this.#attachments = reconcile(value, this.#attachments);
     this.#emitDraft();
     this.#note = null;
     this.#syncTrigger();
+  }
+
+  /** Testo o chip cambiati (o documento cambiato): l'invio in preparazione è scartato, la bozza resta com'è. */
+  #invalidatePrepare(): void {
+    if (!this.#preparing) return;
+    this.#token++;
+    this.#preparing = false;
+    this.#setContext('');
   }
 
   #emitDraft(): void {
@@ -259,6 +268,7 @@ export class HmdAiComposer extends HmdElement {
     const trigger = this.#trigger;
     const item = this.#items()[index];
     if (!parts || !i18n || !trigger || !item) return;
+    this.#invalidatePrepare();
     const inserted = insertReference(parts.input.value, trigger, referenceText(item.path, item.kind));
     parts.input.value = inserted.text;
     parts.input.setSelectionRange(inserted.cursor, inserted.cursor);
@@ -280,6 +290,7 @@ export class HmdAiComposer extends HmdElement {
     const parts = this.#parts;
     const i18n = this.#i18n;
     if (!parts || !i18n) return;
+    this.#invalidatePrepare();
     const removed = removeReference(parts.input.value, attachment.path);
     parts.input.value = removed.text;
     parts.input.setSelectionRange(removed.cursor, removed.cursor);
@@ -309,8 +320,9 @@ export class HmdAiComposer extends HmdElement {
     if (!controller) return;
     const { key, shiftKey, ctrlKey, metaKey, altKey, isComposing } = event;
     const items = this.#items();
-    const listOpen = items.length > 0;
-    const action = composerAction({ key, shiftKey, ctrlKey, metaKey, altKey, isComposing }, !!controller.getState().running, listOpen, listOpen);
+    // Pannello aperto anche con «nessun risultato» o «caricamento»: Invio non invia, Esc chiude; la voce attiva c'è solo con risultati.
+    const panelOpen = suggestions(this.#source, this.#candidates, this.#trigger?.query ?? null).kind !== 'closed';
+    const action = composerAction({ key, shiftKey, ctrlKey, metaKey, altKey, isComposing }, !!controller.getState().running, panelOpen, items.length > 0);
     if (action === 'next' || action === 'prev') {
       event.preventDefault();
       this.#active = moveActive(this.#active, action === 'next' ? 1 : -1, items.length);
@@ -418,11 +430,14 @@ export class HmdAiComposer extends HmdElement {
     }
     this.#preparing = true;
     const token = ++this.#token;
-    const alive = () => token === this.#token && this.isConnected;
+    // Snapshot: le cartelle da confermare e il documento sono quelli del momento dell'invio.
+    const attachments = [...this.#attachments];
+    const docPath = controller.documentPath();
+    const alive = () => token === this.#token && this.isConnected && controller.documentPath() === docPath;
     const locale = i18n.getState().locale;
     this.#setContext(t('ai.context.preparing'));
     try {
-      const { paths, via } = resolveAttachments(source.entries, this.#attachments);
+      const { paths, via } = resolveAttachments(source.entries, attachments);
       const read = await source.read(paths);
       if (!alive()) return;
       if ('unreadable' in read) {
@@ -445,7 +460,7 @@ export class HmdAiComposer extends HmdElement {
         this.#setContext(`${t('ai.context.overLimit', { total: fmt.format(check.totalTokens), limit: fmt.format(check.limit), excess: fmt.format(check.excess), files })} ${t('ai.context.removeSuggestion')}`);
         return;
       }
-      const folders = this.#attachments.filter((a) => a.kind !== 'file');
+      const folders = attachments.filter((a) => a.kind !== 'file');
       if (folders.length > 0 && needsContextConfirmation(profile)) {
         this.#setContext('');
         const size = formatSize(read.reduce((n, f) => n + new TextEncoder().encode(f.text).length, 0), locale);

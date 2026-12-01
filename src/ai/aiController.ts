@@ -119,6 +119,8 @@ export class AiController {
     const effective=effectiveProfile(profile,this.state.chat.overrides);
     return {path:doc.path,document:scope?scope.originalText:doc.textLf,proposal:scope?undefined:previous?(previous.scope?applyScope(doc.textLf,previous.scope,previous.text)??undefined:previous.text):undefined,request,history:[...this.state.chat.messages],profile:effective,params:effectiveParams(effective,this.state.chat.overrides,preset),preset,attachments:attachments?.length?attachments:undefined};
   }
+  /** Percorso del documento aperto (null senza): chi prepara un invio lo ricontrolla dopo ogni attesa. */
+  documentPath():string|null{return this.workspace.getDoc()?.path??null;}
   /** Controllo prima dell'invio con file allegati: stesso input di send(), primo pezzo del documento (null senza documento o profilo). */
   contextCheck(request:string,preset:PromptPreset|undefined,scope:SelectionScope|undefined,files:AttachedFile[],via:Map<string,string>):{check:ContextCheck;profile:ModelProfile}|null{
     const doc=this.workspace.getDoc(),profile=this.profile();

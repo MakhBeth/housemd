@@ -134,6 +134,12 @@
       background: var(--c-accent-soft);
     }
 
+    /* Sul fondo attivo il grigio attenuato scende sotto 4,5:1 nel tema scuro. */
+    .option.active .optionKind,
+    .option.active .optionPath {
+      color: var(--c-text);
+    }
+
     .optionTop {
       display: flex;
       align-items: center;

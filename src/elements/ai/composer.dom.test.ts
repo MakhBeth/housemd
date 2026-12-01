@@ -591,3 +591,54 @@ test('over the limit: note with the totals, no send, text and chips intact', asy
   assert.equal(c.ai.calls.some((call) => call[0] === 'send'), false);
   assert.equal(c.chips().length, 1);
 });
+
+function deferredRead() {
+  let release!: (v: { path: string; text: string }[]) => void;
+  const pending = new Promise<{ path: string; text: string }[]>((r) => (release = r));
+  return { read: () => pending, release };
+}
+
+test('[review F1] removing the reference while the files are being read discards the send: no send, new draft kept', async () => {
+  const d = deferredRead();
+  const c = mountContext(d.read);
+  c.typeAt('@note');
+  c.key('Enter');
+  c.typeAt(`${c.input().value}ciao`);
+  c.key('Enter');
+  await waitFor(() => c.reads.length === 1);
+  c.chips()[0]!.querySelector('button')!.click();
+  c.typeAt('nuova bozza');
+  d.release([{ path: 'note/idee.md', text: 'x' }]);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(c.ai.calls.some((call) => call[0] === 'send'), false);
+  assert.equal(c.input().value, 'nuova bozza');
+});
+
+test('[review F2] a document change while preparing discards the send and keeps the draft', async () => {
+  const d = deferredRead();
+  const c = mountContext(d.read);
+  c.typeAt('@a');
+  c.key('Enter');
+  c.typeAt(`${c.input().value}ciao`);
+  c.key('Enter');
+  await waitFor(() => c.reads.length === 1);
+  c.ai.documentPathValue = 'b.md';
+  d.release([{ path: 'a.md', text: 'x' }]);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(c.ai.calls.some((call) => call[0] === 'send'), false);
+  assert.equal(c.input().value, '@a.md ciao');
+  assert.equal(c.chips().length, 1);
+});
+
+test('[review F3] an empty panel: Enter does not send, Escape closes it without stopping a running generation', () => {
+  const c = mountContext();
+  c.typeAt('@does-not-exist');
+  assert.equal(c.options().length, 0);
+  assert.equal(c.key('Enter').defaultPrevented, false);
+  assert.equal(c.ai.calls.some((call) => call[0] === 'send'), false);
+  assert.equal(c.input().value, '@does-not-exist');
+  c.running(true);
+  const esc = c.key('Escape');
+  assert.equal(esc.defaultPrevented, true);
+  assert.equal(c.ai.calls.some((call) => call[0] === 'stop'), false);
+});

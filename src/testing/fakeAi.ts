@@ -54,6 +54,8 @@ export function fakeAi(initial: Partial<AiState> = {}, profile?: ModelProfile) {
     /** Esito del controllo del contesto (Task 8): di default tutto ok, profilo locale. */
     contextCheckValue: null as unknown,
     contextCheck: (...args: unknown[]) => (calls.push(['contextCheck', ...args]), (controller.contextCheckValue ?? { check: { kind: 'ok', totalTokens: 1, limit: 1000 }, profile: controller.profile() }) as never),
+    documentPathValue: 'a.md' as string | null,
+    documentPath: () => controller.documentPathValue,
     stop: () => void calls.push(['stop']),
     newChat: () => void calls.push(['newChat']),
     retry: async (...args: unknown[]) => void calls.push(['retry', ...args]),
