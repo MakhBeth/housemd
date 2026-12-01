@@ -22,6 +22,8 @@ export interface SingleFile {
 /** Copia in memoria (browser senza File System Access API): si salva scaricandola. */
 export interface MemoryFile extends SingleFile {
   readonly writesToDisk: false;
+  /** Nota nata in HouseMD, senza un file di origine: il nome si ricava dal testo al momento di scaricare o salvare. */
+  readonly newNote: boolean;
   /** Ci sono modifiche scritte dopo l'ultimo download (o dall'apertura, o in una copia recuperata). */
   readonly pendingDownload: boolean;
   /** Contenuto attuale da scaricare; da chiamare solo a download partito. */
@@ -39,7 +41,7 @@ export class SingleFileUnsupportedError extends Error {
 }
 
 export function memoryFile(
-  file: { name: string; blob: Blob; lastModified: number; pending?: boolean; sessionId?: string },
+  file: { name: string; blob: Blob; lastModified: number; pending?: boolean; sessionId?: string; newNote?: boolean },
   now: () => number = Date.now,
 ): MemoryFile {
   let current: StoredFile = { blob: file.blob, lastModified: file.lastModified };
@@ -51,6 +53,7 @@ export function memoryFile(
   return {
     name: file.name,
     writesToDisk: false,
+    newNote: file.newNote ?? false,
     sessionId: file.sessionId,
     get pendingDownload() {
       return pending;
@@ -79,7 +82,7 @@ export function memoryFile(
 
 /** Nota nuova (telefono): vuota, in memoria, senza niente da scaricare finché non si scrive. */
 export function newNoteFile(name: string, now: () => number = Date.now): MemoryFile {
-  return memoryFile({ name, blob: new Blob([], { type: 'text/markdown' }), lastModified: now(), pending: false }, now);
+  return memoryFile({ name, blob: new Blob([], { type: 'text/markdown' }), lastModified: now(), pending: false, newNote: true }, now);
 }
 
 export function isMemoryFile(file: SingleFile | null): file is MemoryFile {

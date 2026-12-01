@@ -55,6 +55,8 @@ function deps(overrides: Partial<AppDeps> = {}) {
       return workspace;
     },
     pickFile: async () => textFile('note.md', '# Note'),
+    canSaveFileAs: () => false,
+    saveFileAs: async () => null,
     async openFileWorkspace(file, workspaceId) {
       log.push(`file ${file.name}`);
       const workspace = new Workspace({ fs: createWorkspaceFS(singleFileOps(file)), workspaceId, name: file.name, buffers: memoryBufferStore() });

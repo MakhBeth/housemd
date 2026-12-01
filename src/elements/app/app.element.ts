@@ -259,6 +259,11 @@ export class HmdApp extends HmdElement {
     this.#chooseFile(async () => newNoteFile(name), 'write');
   }
 
+  /** La nota nuova è stata salvata sul posto: la sessione prosegue sul file vero (stesse bozze, stesso id). */
+  #savedInPlace(file: SingleFile): void {
+    this.#chooseFile(async () => file, null);
+  }
+
   /** «Riprendi»: la copia non scaricata (quella con la chiave data, o la più recente) torna aperta, ancora da scaricare. */
   #recover(key: string | null): void {
     const copy = (key !== null ? this.#recents.find((c) => c.key === key) : null) ?? this.#recoverable;
@@ -317,12 +322,13 @@ export class HmdApp extends HmdElement {
       })
       .with({ kind: 'open' }, { kind: 'file' }, (opened) => {
         const { workspace } = opened;
-        const w = (this.#workspace ??= el('hmd-workspace', { on: { 'hmd-workspace-change-folder': () => this.#changeFolder() } }));
+        const w = (this.#workspace ??= el('hmd-workspace', { on: { 'hmd-workspace-change-folder': () => this.#changeFolder(), 'hmd-workspace-saved-in-place': (event) => this.#savedInPlace(event.detail.file) } }));
         // Proprietà prima dell'inserimento (lo workspace legge le preferenze e apre la sessione AI collegandosi).
         if (w.workspace !== workspace) {
           w.workspaceId = opened.kind === 'open' ? opened.stored.workspaceId : opened.workspaceId;
           w.handle = opened.kind === 'open' ? opened.stored.handle : null;
           w.singleFile = opened.kind === 'file' ? opened.file : null;
+          w.saveFileAs = opened.kind === 'file' && this.#deps.canSaveFileAs() ? (name) => this.#deps.saveFileAs(name) : null;
           w.entry = this.#entry;
           w.i18n = i18n;
           w.theme = this.#theme;

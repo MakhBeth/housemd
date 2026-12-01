@@ -13,6 +13,7 @@ type PickerWindow = Window & {
     excludeAcceptAllOption?: boolean;
     types?: { description?: string; accept: Record<string, string[]> }[];
   }): Promise<FileSystemFileHandle[]>;
+  showSaveFilePicker(options?: { id?: string; suggestedName?: string; types?: { description?: string; accept: Record<string, string[]> }[] }): Promise<FileSystemFileHandle>;
 };
 type LaunchWindow = Window & {
   launchQueue?: { setConsumer(consumer: (params: { files: readonly FileSystemHandle[] }) => void): void };
@@ -40,6 +41,21 @@ export function unsupportedReason(userAgent: string): UnsupportedReason {
 /** C'è il selettore di file della File System Access API (si scrive sul file vero). */
 export function canPickFileHandle(): boolean {
   return typeof window !== 'undefined' && 'showOpenFilePicker' in window;
+}
+
+/** C'è il selettore di salvataggio (una nota nuova si può salvare sul posto invece di scaricarla). */
+export function canPickSaveHandle(): boolean {
+  return typeof window !== 'undefined' && 'showSaveFilePicker' in window;
+}
+
+/** «Salva con nome»: l'handle del file scelto (già scrivibile), o null se l'utente annulla. */
+export async function pickSaveHandle(suggestedName: string): Promise<FileSystemFileHandle | null> {
+  try {
+    return await (window as unknown as PickerWindow).showSaveFilePicker({ id: 'housemd-file', suggestedName, types: [{ accept: MARKDOWN_ACCEPT }] });
+  } catch (err) {
+    if ((err as DOMException).name === 'AbortError') return null;
+    throw err;
+  }
 }
 
 /** Sceglie un file `.md` e chiede subito il permesso di scrittura (il clic dell'utente vale anche per quello). */

@@ -12,6 +12,7 @@ import type { FocusUnit } from '../../editor/focusRange';
 import { createDocSession, type DocSession } from '../../editor/docSession';
 import { requestAccess } from '../../fs/access';
 import { downloadFile } from '../../fs/fileInput';
+import { noteName } from '../../fs/noteName';
 import { isMemoryFile, pendingDownload, type SingleFile } from '../../fs/singleFile';
 import { APP_TITLE, pageTitle } from '../../lib/pageTitle';
 import { readLastFile, readPref, readValidPref, writeLastFile, writePref } from '../../lib/prefs';
@@ -146,7 +147,7 @@ function assign<T extends object, K extends keyof T>(target: T, key: K, value: T
  * documento (editor, anteprima, cronologia o revisione AI), le impostazioni sopra (dalla rotta) e gli avvisi.
  * Crea la sessione AI della cartella e la sync, riapre l'ultimo file, elenca le bozze orfane, gestisce le
  * scorciatoie globali e i listener della finestra (tutti legati al `signal`), il dialog dell'accesso perso e
- * il titolo della scheda. Verso fuori manda solo `hmd-workspace-change-folder`.
+ * il titolo della scheda. Verso fuori manda `hmd-workspace-change-folder` e `hmd-workspace-saved-in-place`.
  */
 export class HmdWorkspace extends HmdElement {
   #workspace: Workspace | null = null;
@@ -154,6 +155,7 @@ export class HmdWorkspace extends HmdElement {
   #handle: FileSystemDirectoryHandle | null = null;
   /** File singolo aperto senza la sua cartella (null con una cartella). */
   #singleFile: SingleFile | null = null;
+  #saveFileAs: ((suggestedName: string) => Promise<SingleFile | null>) | null = null;
   #switchingFolder = false;
   #i18n: I18nStore | null = null;
   #theme: ThemeStore | null = null;
@@ -280,6 +282,9 @@ export class HmdWorkspace extends HmdElement {
   set handle(value: FileSystemDirectoryHandle | null) { this.#handle = value ?? null; }
   get singleFile(): SingleFile | null { return this.#singleFile; }
   set singleFile(value: SingleFile | null) { this.#singleFile = value ?? null; }
+  /** «Salva» di una nota nuova: apre il selettore di salvataggio (null se annullato o se manca l'API). Senza, la nota si scarica. */
+  get saveFileAs(): ((suggestedName: string) => Promise<SingleFile | null>) | null { return this.#saveFileAs; }
+  set saveFileAs(value: ((suggestedName: string) => Promise<SingleFile | null>) | null) { this.#saveFileAs = value ?? null; }
   get switchingFolder(): boolean { return this.#switchingFolder; }
   set switchingFolder(value: boolean) {
     value = !!value;
@@ -668,14 +673,35 @@ export class HmdWorkspace extends HmdElement {
     return (this.#slots[name] ??= create());
   }
 
-  /** Scarica la copia in memoria del file singolo: prima si mette al sicuro quello che è ancora nell'editor. */
+  /**
+   * Scarica la copia in memoria del file singolo (una nota nuova col nome dalla prima riga), oppure, con la
+   * File System Access API, la salva sul posto: la sessione passa al file vero. Prima si mette al sicuro quello
+   * che è ancora nell'editor. Annullare il selettore non cambia né annuncia nulla; un errore lascia la nota com'è.
+   */
   async #download(): Promise<void> {
     const file = this.#singleFile;
     if (!isMemoryFile(file)) return;
-    await this.#workspace?.saveAll();
-    downloadFile(file.name, file.takeDownload());
-    // Conferma anche quando l'indicatore era già «Salvato» (secondo download): nessun cambio da sentire lì.
-    if (this.#parts && this.#i18n) announce(this.#parts.deferredAnnounce, this.#i18n.t('toolbar.downloaded', { file: file.name }), true);
+    const say = (key: string) => { if (this.#parts && this.#i18n) announce(this.#parts.deferredAnnounce, this.#i18n.t(key), true); };
+    try {
+      await this.#workspace?.saveAll();
+      const blob = (await file.read()).blob;
+      const name = file.newNote ? noteName(await blob.text(), new Date()) : file.name;
+      const target = file.newNote && this.#saveFileAs ? await this.#saveFileAs(name) : null;
+      if (target) {
+        await target.write(blob);
+        file.takeDownload();
+        emit(this, 'hmd-workspace-saved-in-place', { file: { ...target, sessionId: this.#workspaceId } });
+        return;
+      }
+      // Selettore annullato: nessun download di ripiego, nessun annuncio.
+      if (file.newNote && this.#saveFileAs) return;
+      downloadFile(name, blob);
+      file.takeDownload();
+      // Conferma anche quando l'indicatore era già «Salvato» (secondo download): nessun cambio da sentire lì.
+      say('mobile.downloadStarted');
+    } catch {
+      say('mobile.exportError');
+    }
   }
 
   /**
@@ -849,8 +875,9 @@ export class HmdWorkspace extends HmdElement {
     this.#announceAgain.focusSaid = false;
     // Il download sta nella barra solo con la copia in memoria: con il file vero il salvataggio è quello automatico.
     parts.download.hidden = !isMemoryFile(this.#singleFile);
-    toggleAttr(parts.download, 'aria-label', true, t('toolbar.download'));
-    toggleAttr(parts.download, 'data-tooltip', true, t('toolbar.download'));
+    const saveInPlace = isMemoryFile(this.#singleFile) && this.#singleFile.newNote && !!this.#saveFileAs;
+    toggleAttr(parts.download, 'aria-label', true, t(saveInPlace ? 'mobile.save' : 'toolbar.download'));
+    toggleAttr(parts.download, 'data-tooltip', true, t(saveInPlace ? 'mobile.save' : 'toolbar.download'));
     toggleAttr(parts.saveAll, 'aria-label', true, t('toolbar.saveAll'));
     toggleAttr(parts.saveAll, 'data-tooltip', true, t('toolbar.saveAll'));
     toggleAttr(parts.settings, 'aria-label', true, t('toolbar.settings'));

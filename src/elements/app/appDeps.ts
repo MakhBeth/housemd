@@ -1,4 +1,4 @@
-import { canPickFileHandle, hasAccess, isSupported, onLaunchFile, pickFileHandle, pickFolder, requestAccess, unsupportedReason, type UnsupportedReason } from '../../fs/access';
+import { canPickFileHandle, canPickSaveHandle, hasAccess, isSupported, onLaunchFile, pickFileHandle, pickSaveHandle, pickFolder, requestAccess, unsupportedReason, type UnsupportedReason } from '../../fs/access';
 import { pickFileInput } from '../../fs/fileInput';
 import { fsaFile, fsaOps } from '../../fs/fsaOps';
 import { isMemoryFile, listPending, memoryFile, mirrorPending, recoverPending, registerSession, singleFileOps, type PendingCopy, type SingleFile } from '../../fs/singleFile';
@@ -26,6 +26,10 @@ export interface AppDeps {
   openWorkspace(stored: StoredWorkspace): Promise<Workspace>;
   /** «Apri un file»: il file vero dove c'è la File System Access API, altrimenti una copia da scaricare. */
   pickFile(): Promise<SingleFile | null>;
+  /** C'è il selettore di salvataggio (File System Access API). */
+  canSaveFileAs(): boolean;
+  /** «Salva» di una nota nuova: il file vero scelto nel selettore di salvataggio, o null se si annulla. */
+  saveFileAs(suggestedName: string): Promise<SingleFile | null>;
   openFileWorkspace(file: SingleFile, workspaceId: string): Promise<Workspace>;
   /** Copie in memoria non scaricate di sessioni precedenti (crash, chiusura, cambio file). */
   listRecoverable(): Promise<PendingCopy[]>;
@@ -69,6 +73,11 @@ export const browserAppDeps: AppDeps = {
     }
     const file = await pickFileInput();
     return file && memoryFile({ name: file.name, blob: file, lastModified: file.lastModified });
+  },
+  canSaveFileAs: canPickSaveHandle,
+  async saveFileAs(suggestedName) {
+    const handle = await pickSaveHandle(suggestedName);
+    return handle && fsaFile(handle, () => requestAccess(handle));
   },
   async openFileWorkspace(file, workspaceId) {
     // La copia in memoria si tiene anche nel buffer di emergenza finché non si scarica (vive quanto il file).

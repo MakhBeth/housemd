@@ -1,5 +1,6 @@
 import type { ChangeDesc } from '@codemirror/state';
 
+import type { SingleFile } from '../fs/singleFile';
 import type { AcceptBlocker } from '../ai/aiController';
 import type { FocusUnit } from '../editor/focusRange';
 import type { TextRange } from '../ai/selectionChip';
@@ -100,6 +101,8 @@ export interface HmdEvents {
   'hmd-banner-close': CustomEvent<{ key: string }>;
   /** Workspace: cambiare cartella (pulsante con il nome della cartella nella sidebar; con un file singolo, un altro file). */
   'hmd-workspace-change-folder': CustomEvent<null>;
+  /** Una nota nuova è stata salvata sul posto: la sessione passa al file vero. */
+  'hmd-workspace-saved-in-place': CustomEvent<{ file: SingleFile }>;
 }
 
 export function emit<K extends keyof HmdEvents>(target: Element, type: K, detail: HmdEvents[K] extends CustomEvent<infer D> ? D : never): void {

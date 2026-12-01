@@ -677,8 +677,101 @@ test('a single file in memory: opened by itself, no New file or New folder, a no
   download.click();
   await waitFor(() => urls.length === 1);
   assert.equal(await urls[0]!.text(), '# Changed');
-  await waitFor(() => el.querySelector(':scope > p.visually-hidden[role="status"]:last-of-type')?.textContent === EN_MESSAGES['toolbar.downloaded'].replace('{file}', 'note.md'));
+  await waitFor(() => el.querySelector(':scope > p.visually-hidden[role="status"]:last-of-type')?.textContent === EN_MESSAGES['mobile.downloadStarted']);
   await waitFor(() => el.querySelector('.saveState')?.textContent === EN_MESSAGES['save.saved']);
+});
+
+const Anchor = document.createElement('a').constructor as typeof HTMLAnchorElement;
+
+/** Cattura i download: nome del file e contenuto, senza toccare la rete né il disco. */
+function captureDownloads() {
+  const downloads: { name: string; blob: Blob }[] = [];
+  const blobs = new Map<string, Blob>();
+  const originalClick = Anchor.prototype.click;
+  Object.assign(URL, { createObjectURL: (blob: Blob) => (blobs.set(`blob:${blobs.size}`, blob), `blob:${blobs.size - 1}`), revokeObjectURL() {} });
+  Anchor.prototype.click = function (this: HTMLAnchorElement) {
+    downloads.push({ name: this.download, blob: blobs.get(this.href.replace(/^.*blob:/, 'blob:'))! });
+  };
+  return { downloads, restore: () => void (Anchor.prototype.click = originalClick) };
+}
+
+test('a new note downloads with the name from its first line; an opened file keeps its own', async () => {
+  const captured = captureDownloads();
+  try {
+    const note = newNoteFile('Untitled.md');
+    const { workspace, button } = await mount({ singleFile: note });
+    await waitFor(() => workspace.getState().doc?.path === 'Untitled.md');
+    workspace.edit('# Spesa');
+    await workspace.flush(true);
+    button(EN_MESSAGES['toolbar.download']).click();
+    await waitFor(() => captured.downloads.length === 1);
+    assert.equal(captured.downloads[0]!.name, 'Spesa.md');
+
+    const opened = memoryFile({ name: 'note.md', blob: new Blob(['# Altro']), lastModified: 1 });
+    const second = await mount({ singleFile: opened });
+    await waitFor(() => second.workspace.getState().doc?.path === 'note.md');
+    second.button(EN_MESSAGES['toolbar.download']).click();
+    await waitFor(() => captured.downloads.length === 2);
+    assert.equal(captured.downloads[1]!.name, 'note.md');
+  } finally {
+    captured.restore();
+  }
+});
+
+test('a new note with the save picker: Save writes to the chosen file and the session moves to it; cancelling changes nothing', async () => {
+  const captured = captureDownloads();
+  try {
+    const note = newNoteFile('Untitled.md');
+    const { el, workspace, button } = await mount({ singleFile: note });
+    await waitFor(() => workspace.getState().doc?.path === 'Untitled.md');
+    const asked: string[] = [];
+    const written: string[] = [];
+    let answer: 'cancel' | 'save' = 'cancel';
+    el.saveFileAs = async (suggested) => {
+      asked.push(suggested);
+      return answer === 'cancel' ? null : { name: suggested, writesToDisk: true, read: async () => ({ blob: new Blob([]), lastModified: 1 }), write: async (data) => void written.push(await new Blob([data]).text()) };
+    };
+    workspace.edit('# Spesa');
+    await workspace.flush(true);
+    const saved: unknown[] = [];
+    el.addEventListener('hmd-workspace-saved-in-place', (event) => saved.push((event as CustomEvent).detail.file));
+    const save = button(EN_MESSAGES['mobile.save']);
+    save.click();
+    await waitFor(() => asked.length === 1);
+    assert.deepEqual(asked, ['Spesa.md']);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual([written.length, saved.length, captured.downloads.length], [0, 0, 0], 'cancelled: nothing written, nothing downloaded');
+    assert.equal(note.pendingDownload, true);
+    assert.equal(el.querySelector(':scope > p.visually-hidden[role="status"]:last-of-type')?.textContent ?? '', '');
+
+    answer = 'save';
+    save.click();
+    await waitFor(() => saved.length === 1);
+    assert.deepEqual(written, ['# Spesa']);
+    assert.equal(note.pendingDownload, false);
+    assert.equal(captured.downloads.length, 0);
+    assert.equal((saved[0] as SingleFile).writesToDisk, true);
+    assert.equal((saved[0] as SingleFile).sessionId, 'ws');
+  } finally {
+    captured.restore();
+  }
+});
+
+test('an export that fails announces the error and keeps the note to download', async () => {
+  const captured = captureDownloads();
+  Anchor.prototype.click = () => { throw new Error('boom'); };
+  try {
+    const note = newNoteFile('Untitled.md');
+    const { el, workspace, button } = await mount({ singleFile: note });
+    await waitFor(() => workspace.getState().doc?.path === 'Untitled.md');
+    workspace.edit('# Spesa');
+    await workspace.flush(true);
+    button(EN_MESSAGES['toolbar.download']).click();
+    await waitFor(() => el.querySelector(':scope > p.visually-hidden[role="status"]:last-of-type')?.textContent === EN_MESSAGES['mobile.exportError']);
+    assert.equal(note.pendingDownload, true);
+  } finally {
+    captured.restore();
+  }
 });
 
 test('a folder: no Download button and no single file note', async () => {
