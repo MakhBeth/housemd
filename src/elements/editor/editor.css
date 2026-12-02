@@ -13,5 +13,12 @@
     :scope > .editor > .cm-editor {
       height: 100%;
     }
+
+    /* Telefono: 16px, sotto iOS zooma la pagina al focus. `!important` perché il tema di CodeMirror sta fuori dai layer. */
+    @media (max-width: 599px) {
+      :scope .cm-scroller {
+        font-size: 16px !important;
+      }
+    }
   }
 }

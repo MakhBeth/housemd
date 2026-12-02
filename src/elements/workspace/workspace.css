@@ -99,6 +99,19 @@
       padding-block: 6px;
     }
 
+    /* File singolo: cosa manca rispetto a una cartella, sempre visibile sotto la testata (niente toast). */
+    .singleFileNote {
+      margin: 0;
+      padding: 6px 10px;
+      font-size: 0.8125rem;
+      color: var(--c-muted);
+    }
+
+    /* Pulsanti che non esistono in una modalità (Nuovo file con un file singolo, Scarica con una cartella). */
+    .iconButton[hidden] {
+      display: none;
+    }
+
     .iconButton {
       background: none;
       border: none;
@@ -294,6 +307,117 @@
     .orphan:hover,
     .orphan[aria-current='true'] {
       background: var(--c-accent-soft);
+    }
+
+    /*
+     * Telefono (--bp-phone, vedi global.css): una regione per volta. Sidebar fuori dalla griglia, vista File a
+     * tutto schermo, testata File · nome · Scarica · Altro, selettore Editor/Anteprima su una riga a parte.
+     */
+    @media (max-width: 599px) {
+      /* Con la tastiera virtuale il layout segue l'area visibile: testata e «Focus» restano sullo schermo. */
+      .layout {
+        height: var(--vv-height, 100%);
+        transform: translateY(var(--vv-offset, 0px));
+      }
+
+      .layout[data-files] .main {
+        display: none;
+      }
+
+      .toolbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 8px;
+        padding: 4px 8px;
+      }
+
+      .lead {
+        gap: 8px;
+      }
+
+      .actions {
+        gap: 4px;
+      }
+
+      .modes {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+
+      .mode {
+        flex: 1;
+        min-height: 44px;
+      }
+
+      .saveState {
+        min-width: 0;
+      }
+
+      .iconButton,
+      .filesButton {
+        min-width: 44px;
+        min-height: 44px;
+      }
+
+      .filesButton {
+        background: none;
+        border: 1px solid var(--c-border);
+        border-radius: 6px;
+        padding: 0 12px;
+        cursor: pointer;
+      }
+
+      .moreMenu {
+        position-anchor: --housemd-more;
+        position-area: block-end span-inline-start;
+        position-try-fallbacks: flip-block, flip-inline;
+        inset: auto;
+        margin: 4px 0 0;
+        padding: 4px;
+        min-width: 220px;
+        border: 1px solid var(--c-border);
+        border-radius: 8px;
+        background: var(--c-surface);
+        color: var(--c-text);
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+      }
+
+      .moreMenu:popover-open {
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* Nel menu i pulsanti a icona dicono il loro nome: stesso testo del nome accessibile. */
+      .moreMenu > .iconButton {
+        width: auto;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 10px;
+        text-align: start;
+      }
+
+      .moreMenu > .tooltip::after {
+        display: none;
+      }
+
+      .moreMenu > .iconButton::before {
+        content: attr(aria-label);
+        order: 1;
+      }
+
+      .sidebar {
+        grid-column: 1;
+      }
+
+      .sidebarHeader .iconButton,
+      .sidebarHeader .folder {
+        min-height: 44px;
+      }
+
+      .primary {
+        min-height: 44px;
+      }
     }
 
     /*

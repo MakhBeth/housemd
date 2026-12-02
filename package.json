@@ -16,6 +16,7 @@
     "test": "tsx --import ./src/testing/assetHooks.ts --test",
     "bridge": "node bridge/claude-bridge.mjs",
     "test:e2e": "playwright test -c e2e/playwright.config.ts",
+    "test:e2e:mobile": "playwright test -c e2e/playwright.config.ts --project=mobile-webkit --project=mobile-chromium",
     "test:e2e:audit": "playwright test -c e2e/audit.config.ts",
     "test:e2e:dev": "playwright test -c e2e/dev.config.ts"
   },

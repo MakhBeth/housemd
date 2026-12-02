@@ -39,14 +39,19 @@ test('the same tree as StartScreen.tsx: main, panel, hidden title, three logos, 
   el.remove();
 });
 
-test('start: one primary button that sends hmd-start-pick; no message without an error', () => {
+test('start: open folder (primary, hmd-start-pick) then open a file (secondary, hmd-start-pick-file); no message without an error', () => {
   const { el, buttons } = mount();
-  let picks = 0;
-  el.addEventListener('hmd-start-pick', () => picks++);
-  assert.deepEqual(buttons().map((b) => [b.className, b.textContent]), [['primary', EN_MESSAGES['start.openFolder']]]);
+  const events: string[] = [];
+  el.addEventListener('hmd-start-pick', () => events.push('pick'));
+  el.addEventListener('hmd-start-pick-file', () => events.push('file'));
+  assert.deepEqual(buttons().map((b) => [b.className, b.textContent]), [
+    ['primary', EN_MESSAGES['start.openFolder']],
+    ['secondary', EN_MESSAGES['start.openFile']],
+  ]);
   assert.equal(el.querySelector('.message'), null);
   buttons()[0].click();
-  assert.equal(picks, 1);
+  buttons()[1].click();
+  assert.deepEqual(events, ['pick', 'file']);
   el.remove();
 });
 
@@ -61,7 +66,7 @@ test('start with an error: the message sits between the tagline and the button',
   el.remove();
 });
 
-test('resume: resume (primary) then open another (secondary), each with its event', () => {
+test('resume: resume (primary) then open another folder and open a file (secondary), each with its event', () => {
   const { el, buttons } = mount({ mode: 'resume', folderName: 'notes' });
   const events: string[] = [];
   el.addEventListener('hmd-start-resume', () => events.push('resume'));
@@ -69,6 +74,7 @@ test('resume: resume (primary) then open another (secondary), each with its even
   assert.deepEqual(buttons().map((b) => [b.className, b.textContent]), [
     ['primary', t('start.resume', { folder: 'notes' })],
     ['secondary', EN_MESSAGES['start.openOther']],
+    ['secondary', EN_MESSAGES['start.openFile']],
   ]);
   buttons()[0].click();
   buttons()[1].click();
@@ -76,10 +82,14 @@ test('resume: resume (primary) then open another (secondary), each with its even
   el.remove();
 });
 
-test('unsupported: the reason and no buttons', () => {
+test('unsupported: the reason and only open a file, as the primary button', () => {
   const { el, buttons } = mount({ mode: 'unsupported', reason: 'firefox' });
+  let files = 0;
+  el.addEventListener('hmd-start-pick-file', () => files++);
   assert.equal(el.querySelector('.message')!.textContent, EN_MESSAGES['unsupported.firefox']);
-  assert.deepEqual(buttons(), []);
+  assert.deepEqual(buttons().map((b) => [b.className, b.textContent]), [['primary', EN_MESSAGES['start.openFile']]]);
+  buttons()[0].click();
+  assert.equal(files, 1);
   el.remove();
 });
 
@@ -130,4 +140,80 @@ test('a language change relabels in place; detached, it no longer does', async (
   await other.i18n.setLocale('it');
   assert.equal(other.buttons()[0].textContent, EN_MESSAGES['start.openFolder']);
   el.remove();
+});
+
+function fakePhone(matches: boolean): void {
+  (window as unknown as { matchMedia: (query: string) => MediaQueryList }).matchMedia = (media) =>
+    ({ matches, media, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+}
+
+test('phone: «New note» (primary) then «Open a file», no folder button, each with its event', () => {
+  fakePhone(true);
+  try {
+    const { el, buttons } = mount();
+    const events: string[] = [];
+    el.addEventListener('hmd-start-new-note', () => events.push('new'));
+    el.addEventListener('hmd-start-pick-file', () => events.push('file'));
+    assert.deepEqual(buttons().map((b) => [b.className, b.textContent]), [
+      ['primary', EN_MESSAGES['mobile.newNote']],
+      ['secondary', EN_MESSAGES['start.openFile']],
+    ]);
+    buttons().forEach((b) => b.click());
+    assert.deepEqual(events, ['new', 'file']);
+    el.remove();
+  } finally {
+    fakePhone(false);
+  }
+});
+
+test('phone: «Recent» lists at most 5 copies below the actions, each with «Resume <name>»; none, no heading', () => {
+  fakePhone(true);
+  try {
+    const { el } = mount();
+    assert.equal(el.querySelector('.recents'), null);
+    const picked: string[] = [];
+    el.addEventListener('hmd-start-recover', (event) => picked.push((event as CustomEvent<string>).detail));
+    el.recents = Array.from({ length: 7 }, (_, i) => ({ key: `s${i}/n${i}.md`, name: `n${i}.md` }));
+    const section = el.querySelector('.recents')!;
+    assert.equal(section.querySelector('h2')!.textContent, EN_MESSAGES['mobile.recent']);
+    const items = [...section.querySelectorAll('button')];
+    assert.equal(items.length, 5);
+    assert.equal(items[0].textContent, t('mobile.resumeNote', { file: 'n0.md' }));
+    assert.ok(el.querySelector('button.secondary')!.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING);
+    items[1].click();
+    assert.deepEqual(picked, ['s1/n1.md']);
+    el.recents = [];
+    assert.equal(el.querySelector('.recents'), null);
+    el.remove();
+  } finally {
+    fakePhone(false);
+  }
+});
+
+test('desktop: no «Recent» list and no «New note»', () => {
+  const { el, buttons } = mount();
+  el.recents = [{ key: 's/n.md', name: 'n.md' }];
+  assert.equal(el.querySelector('.recents'), null);
+  assert.ok(!buttons().some((b) => b.textContent === EN_MESSAGES['mobile.newNote']));
+  el.remove();
+});
+
+test('phone: «Recent» buttons keep the focus across renders (busy, note, same copies), and same-name copies are numbered', () => {
+  fakePhone(true);
+  try {
+    const { el } = mount();
+    el.recents = [{ key: 'a/Untitled.md', name: 'Untitled.md' }, { key: 'b/Untitled.md', name: 'Untitled.md' }, { key: 'c/x.md', name: 'x.md' }];
+    const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('.recents button')];
+    assert.deepEqual(buttons().map((b) => b.textContent), [t('mobile.resumeNote', { file: 'Untitled.md (1)' }), t('mobile.resumeNote', { file: 'Untitled.md (2)' }), t('mobile.resumeNote', { file: 'x.md' })]);
+    const second = buttons()[1];
+    second.focus();
+    el.busy = true;
+    second.click();
+    el.recents = [...el.recents];
+    assert.equal(document.activeElement, second);
+    assert.equal(buttons()[1], second);
+    el.remove();
+  } finally {
+    fakePhone(false);
+  }
 });

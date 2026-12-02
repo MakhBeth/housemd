@@ -11,6 +11,9 @@ import { RenderLoop } from '../../dom/renderLoop';
 import type { FocusUnit } from '../../editor/focusRange';
 import { createDocSession, type DocSession } from '../../editor/docSession';
 import { requestAccess } from '../../fs/access';
+import { downloadFile } from '../../fs/fileInput';
+import { noteName } from '../../fs/noteName';
+import { isMemoryFile, pendingDownload, type SingleFile } from '../../fs/singleFile';
 import { APP_TITLE, pageTitle } from '../../lib/pageTitle';
 import { readLastFile, readPref, readValidPref, writeLastFile, writePref } from '../../lib/prefs';
 import type { SettingsSection } from '../../lib/route';
@@ -40,11 +43,12 @@ import type { BannerItem, HmdBanner } from '../banner/banner.element';
 import { openAiSession, browserAiSessionDeps, type AiSessionWorkspace } from './aiSession';
 import { dialogFor, type TreeAction } from './dialogFor';
 import { allowedInSettings } from './keymap';
-import { clampWidth, gridColumns, MODES, nextPaneMode, PANE_MODES, panesMode, resizeByKey, sidePanel, WIDTH_LIMITS, type Mode, type PaneMode } from './layout';
+import { clampWidth, gridColumns, MODES, nextPaneMode, nextPhoneMode, PANE_MODES, panesMode, phoneMode, PHONE_MODES, PHONE_QUERY, resizeByKey, sidePanel, WIDTH_LIMITS, type Mode, type PaneMode } from './layout';
 import { saveIndicator } from './saveIndicator';
 import { runTreeDialog } from './treeDialogs';
 import { AI_ERROR_PREFIX, aiErrorItems, docKey, folderBlocker, historyBlocker, noticeRoutes, reopenPlan, shownMode, noticeTarget, unloadNeedsConfirm } from './workspaceView';
 import { noticeKey } from '../../workspace/notices';
+import { trackVisualViewport } from '../../dom/visualViewport';
 import { announce, ANNOUNCE_DELAY_MS } from '../../dom/announce';
 import './workspace.css';
 
@@ -57,6 +61,13 @@ interface Parts {
   layout: HTMLDivElement;
   main: HTMLElement;
   toggle: HTMLButtonElement;
+  /** Telefono: «File» al posto del pulsante della sidebar (apre la vista File a tutto schermo). */
+  filesButton: HTMLButtonElement;
+  lead: HTMLDivElement;
+  actions: HTMLDivElement;
+  /** Telefono: «Altro» e il suo menu con le azioni che non stanno nella testata. */
+  moreButton: HTMLButtonElement;
+  moreMenu: HTMLDivElement;
   path: HTMLSpanElement;
   modes: HTMLDivElement;
   modeButtons: Map<Mode, HTMLButtonElement>;
@@ -66,6 +77,7 @@ interface Parts {
   exportPdf: HTMLButtonElement;
   /** Nota di Esporta PDF senza documento: stessa regola «mai disabled» di Cronologia. */
   exportNote: HTMLParagraphElement;
+  downloadNote: HTMLParagraphElement;
   /** Nota di Cronologia senza documento: nel DOM solo con una ragione (vuota, il testo arriva dopo `ANNOUNCE_DELAY_MS`). */
   historyNote: HTMLParagraphElement;
   focus: HTMLButtonElement;
@@ -74,6 +86,8 @@ interface Parts {
   /** Annuncio della scorciatoia (il pulsante non ha il focus): visivamente nascosto. */
   focusAnnounce: HTMLParagraphElement;
   saveAll: HTMLButtonElement;
+  /** «Scarica il file»: solo con un file singolo in memoria (browser senza File System Access API). */
+  download: HTMLButtonElement;
   settings: HTMLButtonElement;
   toolbar: HTMLElement;
   /** Banner di workspace (sotto la toolbar) e di documento (sopra l'editor): sempre montati, vuoti finché non c'è un messaggio. */
@@ -96,6 +110,8 @@ interface Slots {
   sidebarBanner: HmdBanner;
   /** Nota del cambio di cartella, subito dopo la testata. */
   folderNote: HTMLParagraphElement;
+  /** Con un file singolo: cosa manca rispetto a una cartella (e, in memoria, che si salva scaricando). */
+  singleFileNote: HTMLParagraphElement;
   /** «Nuovo file» della testata: dove entra il focus con l'albero vuoto. */
   newFile: HTMLButtonElement;
   search: HmdSearchPanel;
@@ -133,12 +149,16 @@ function assign<T extends object, K extends keyof T>(target: T, key: K, value: T
  * documento (editor, anteprima, cronologia o revisione AI), le impostazioni sopra (dalla rotta) e gli avvisi.
  * Crea la sessione AI della cartella e la sync, riapre l'ultimo file, elenca le bozze orfane, gestisce le
  * scorciatoie globali e i listener della finestra (tutti legati al `signal`), il dialog dell'accesso perso e
- * il titolo della scheda. Verso fuori manda solo `hmd-workspace-change-folder`.
+ * il titolo della scheda. Verso fuori manda `hmd-workspace-change-folder` e `hmd-workspace-saved-in-place`.
  */
 export class HmdWorkspace extends HmdElement {
   #workspace: Workspace | null = null;
   #workspaceId = '';
   #handle: FileSystemDirectoryHandle | null = null;
+  /** File singolo aperto senza la sua cartella (null con una cartella). */
+  #singleFile: SingleFile | null = null;
+  #welcome = '';
+  #saveFileAs: ((suggestedName: string) => Promise<SingleFile | null>) | null = null;
   #switchingFolder = false;
   #i18n: I18nStore | null = null;
   #theme: ThemeStore | null = null;
@@ -153,6 +173,17 @@ export class HmdWorkspace extends HmdElement {
   #mode: Mode = 'split';
   #lastPane: PaneMode = 'split';
   #sidebarOpen = true;
+  /** Telefono (`PHONE_QUERY`): niente sidebar nella griglia, una regione per volta. */
+  #phone = false;
+  /** Riga in cima alla vista (0-based): a telefono passa da un riquadro all'altro, che nasce da zero. */
+  #readLine = 0;
+  #carryLine = false;
+  #restoring = new WeakSet<Element>();
+  /** Come si entra (telefono): `write` = editor col cursore, `read` = Anteprima; null = come prima. */
+  #entry: 'write' | 'read' | null = null;
+  #entryFocus = false;
+  /** A telefono la sidebar è la vista File a tutto schermo. */
+  #filesOpen = false;
   #sidebarWidth = WIDTH_LIMITS.sidebar.initial;
   #aiWidth = WIDTH_LIMITS.ai.initial;
   #textWidth: TextWidth = { editor: null, preview: null };
@@ -162,6 +193,8 @@ export class HmdWorkspace extends HmdElement {
   /** Cronologia attivata senza documento / cartella attivata durante un cambio: la nota resta finché la causa c'è. */
   #historyNote = false;
   #exportNote = false;
+  /** Download o salvataggio falliti: nota visibile accanto alla barra finché non si riprova. */
+  #downloadError = false;
   /** Foglio di stampa dell'esportazione in corso: resta tra i figli finché non finisce la stampa. */
   #printSheet: HTMLElement | null = null;
   #focusMode = false;
@@ -243,6 +276,8 @@ export class HmdWorkspace extends HmdElement {
     (this.#slots.newFile ?? this.#parts?.toggle)?.focus();
   }
 
+  get entry(): 'write' | 'read' | null { return this.#entry; }
+  set entry(value: 'write' | 'read' | null) { this.#entry = value ?? null; }
   get workspace(): Workspace | null { return this.#workspace; }
   set workspace(value: Workspace | null) {
     value ??= null;
@@ -254,6 +289,14 @@ export class HmdWorkspace extends HmdElement {
   set workspaceId(value: string) { this.#workspaceId = value ?? ''; }
   get handle(): FileSystemDirectoryHandle | null { return this.#handle; }
   set handle(value: FileSystemDirectoryHandle | null) { this.#handle = value ?? null; }
+  get singleFile(): SingleFile | null { return this.#singleFile; }
+  set singleFile(value: SingleFile | null) { this.#singleFile = value ?? null; }
+  /** Messaggio da annunciare una volta, appena la sessione è aperta (es. «Salvata come…» dopo il salvataggio sul posto). */
+  get welcome(): string { return this.#welcome; }
+  set welcome(value: string) { this.#welcome = value ?? ''; }
+  /** «Salva» di una nota nuova: apre il selettore di salvataggio (null se annullato o se manca l'API). Senza, la nota si scarica. */
+  get saveFileAs(): ((suggestedName: string) => Promise<SingleFile | null>) | null { return this.#saveFileAs; }
+  set saveFileAs(value: ((suggestedName: string) => Promise<SingleFile | null>) | null) { this.#saveFileAs = value ?? null; }
   get switchingFolder(): boolean { return this.#switchingFolder; }
   set switchingFolder(value: boolean) {
     value = !!value;
@@ -302,6 +345,27 @@ export class HmdWorkspace extends HmdElement {
       this.append(this.#parts.layout, this.#parts.deferredAnnounce);
     }
     this.#signal = signal;
+    const media = window.matchMedia(PHONE_QUERY);
+    const syncPhone = (): void => {
+      this.#phone = media.matches;
+      this.toggleAttribute('phone', media.matches);
+      this.#loop.update();
+    };
+    this.#phone = media.matches;
+    this.toggleAttribute('phone', media.matches);
+    media.addEventListener('change', syncPhone, { signal });
+    // Tastiera virtuale: l'area visibile (--vv-height) e il suo scarto guidano l'altezza del layout a telefono.
+    const stopViewport = trackVisualViewport(this);
+    signal.addEventListener('abort', stopViewport, { once: true });
+    // «Nuova nota» scrive, «Apri un file» legge: solo a telefono, e solo all'apertura (la scelta non si salva).
+    if (this.#phone && this.#entry) {
+      this.#mode = this.#entry === 'write' ? 'editor' : 'preview';
+      this.#entryFocus = this.#entry === 'write';
+    }
+    this.#entry = null;
+    const welcome = this.#welcome;
+    this.#welcome = '';
+    if (welcome) setTimeout(() => { if (this.#parts) announce(this.#parts.deferredAnnounce, welcome, true); }, ANNOUNCE_DELAY_MS);
     this.#dialogs ??= new AbortController();
     const { workspace, i18n, route } = { workspace: this.#workspace, i18n: this.#i18n, route: this.#route };
     if (!workspace || !i18n || !route) return;
@@ -317,6 +381,7 @@ export class HmdWorkspace extends HmdElement {
     signal.addEventListener('abort', () => this.#dialogWatch?.disconnect(), { once: true });
     if (this.#ai) this.watch(this.#ai, () => this.#loop.update(), signal);
     if (this.#sync) this.watch(this.#sync, () => this.#loop.update(), signal);
+    if (isMemoryFile(this.#singleFile)) this.watch(this.#singleFile, () => this.#loop.update(), signal);
   }
 
   disconnectedCallback(): void {
@@ -367,7 +432,7 @@ export class HmdWorkspace extends HmdElement {
     window.addEventListener(
       'beforeunload',
       (event) => {
-        if (!unloadNeedsConfirm(workspace.getState(), !!this.#ai?.hasPendingWork())) return;
+        if (!unloadNeedsConfirm(workspace.getState(), !!this.#ai?.hasPendingWork(), pendingDownload(this.#singleFile))) return;
         void workspace.blur();
         event.preventDefault();
       },
@@ -381,7 +446,8 @@ export class HmdWorkspace extends HmdElement {
   }
 
   get #shown(): Mode {
-    return shownMode(this.#mode, !!this.#ai);
+    const shown = shownMode(this.#mode, !!this.#ai);
+    return this.#phone ? phoneMode(shown) : shown;
   }
 
   /** Scorciatoie globali: vedi src/ui/shortcuts.ts. */
@@ -389,6 +455,7 @@ export class HmdWorkspace extends HmdElement {
     const shown = this.#shown;
     const settingsOpen = this.#settingsOpen;
     if (event.key === 'Escape' && shown === 'ai' && !settingsOpen) this.#ai?.stop();
+    if (event.key === 'Escape' && this.#phone && this.#filesOpen && !settingsOpen && !event.defaultPrevented) this.#setFiles(false);
     // Già gestito dall'editor (Ctrl+B è il grassetto lì, la barra laterale altrove).
     if (event.defaultPrevented) return;
     const shortcut = shortcutFor(event);
@@ -407,16 +474,27 @@ export class HmdWorkspace extends HmdElement {
       .with('toggleAi', () => {
         if (this.#ai) this.#changeMode(shown === 'ai' ? this.#lastPane : 'ai');
       })
-      .with('toggleSidebar', () => this.#setSidebar(!this.#sidebarOpen))
-      .with('cycleMode', () => this.#changeMode(nextPaneMode(shown)))
+      .with('toggleSidebar', () => this.#setSidebar(!(this.#phone ? this.#filesOpen : this.#sidebarOpen)))
+      .with('cycleMode', () => this.#changeMode((this.#phone ? nextPhoneMode : nextPaneMode)(shown)))
       .with('toggleFocus', () => this.#setFocus(!this.#focusMode, true))
       .exhaustive();
   }
 
   #setSidebar(open: boolean): void {
+    if (this.#phone) {
+      this.#setFiles(open);
+      return;
+    }
     this.#sidebarOpen = open;
     writePref('sidebarOpen', open);
     this.#loop.update();
+  }
+
+  /** Telefono: apre o chiude la vista File; il focus va al primo controllo e al ritorno al pulsante «File». */
+  #setFiles(open: boolean): void {
+    this.#filesOpen = open;
+    this.#loop.update();
+    (open ? this.#slots.aside?.querySelector('button') : this.#parts?.filesButton)?.focus();
   }
 
   /** Accende o spegne la modalità focus; dalla scorciatoia (`said`) il pulsante non ha il focus e si annuncia il nuovo stato. */
@@ -431,21 +509,28 @@ export class HmdWorkspace extends HmdElement {
     // Dove compare la nota, contiene già lo stato: un secondo annuncio sarebbe un doppione.
     this.#focusSaid = said && t && !this.#focusNote ? t(on ? 'focus.announce.on' : 'focus.announce.off') : '';
     this.#announceAgain.focusSaid = said;
+    // A telefono il pulsante premuto torna nel menu «Altro»: il focus segue al suo pulsante, non si perde.
+    const leaving = !on && this.#phone && this.#parts?.focus === document.activeElement;
     this.#loop.update();
+    if (leaving) this.#parts?.moreButton.focus();
   }
 
   #changeMode(next: Mode): void {
     if (next !== 'ai') this.#lastPane = next;
     // La chat sta nella sidebar: entrando in AI la si apre.
     else this.#setSidebar(true);
+    const before = this.#shown;
     this.#mode = next;
+    // Premere la vista già attiva non ricrea nessun riquadro: niente da riportare.
+    this.#carryLine = this.#phone && this.#shown !== before;
     writePref('mode', next);
     this.#loop.update();
   }
 
   #openFile(path: string, terms: string[] = NO_TERMS): Promise<void> {
     this.#highlight = terms;
-    this.#loop.update();
+    if (this.#phone && this.#filesOpen) this.#setFiles(false);
+    else this.#loop.update();
     return this.#workspace!.openFile(path);
   }
 
@@ -531,6 +616,11 @@ export class HmdWorkspace extends HmdElement {
       layout: el('div', { class: 'layout' }),
       main: el('main', { class: 'main' }),
       toggle: el('button', { class: 'iconButton tooltip', on: { click: () => this.#setSidebar(!this.#sidebarOpen) } }, icon('sidebarOpen')),
+      filesButton: el('button', { class: 'filesButton', on: { click: () => this.#setFiles(true) } }),
+      lead: el('div', { class: 'lead' }),
+      actions: el('div', { class: 'actions' }),
+      moreButton: el('button', { class: 'iconButton moreButton', 'aria-controls': 'hmd-more-menu', 'aria-expanded': 'false' }, icon('more')),
+      moreMenu: el('div', { class: 'moreMenu', id: 'hmd-more-menu', popover: 'auto' }),
       path: el('span', { class: 'path' }),
       modes: el('div', { class: 'modes', role: 'group' }),
       modeButtons,
@@ -560,10 +650,12 @@ export class HmdWorkspace extends HmdElement {
       historyNote: el('p', { class: 'note toolbarNote', role: 'status' }),
       exportPdf: el('button', { class: 'iconButton tooltip', on: { click: () => void this.#exportPdf() } }, icon('print')),
       exportNote: el('p', { class: 'note toolbarNote', role: 'status' }),
+      downloadNote: el('p', { class: 'note toolbarNote', role: 'alert' }),
       focus: el('button', { class: 'iconButton focusToggle tooltip', on: { click: () => this.#setFocus(!this.#focusMode) } }, icon('focus')),
       focusNote: el('p', { class: 'note toolbarNote', role: 'status' }),
       focusAnnounce: el('p', { class: 'visually-hidden', role: 'status' }),
       saveAll: el('button', { class: 'iconButton tooltip', on: { click: () => void this.#workspace?.saveAll() } }, icon('save')),
+      download: el('button', { class: 'iconButton tooltip', on: { click: () => void this.#download() } }, icon('download')),
       settings: el('button', { class: 'iconButton tooltip', on: { click: () => this.#openSettings() } }, icon('settings')),
       toolbar: el('header', { class: 'toolbar' }),
       wsBanner: el('hmd-banner', { class: 'wsBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key) } }),
@@ -575,11 +667,24 @@ export class HmdWorkspace extends HmdElement {
     const themeSwitcher = el('hmd-theme-switcher');
     themeSwitcher.store = this.#theme;
     themeSwitcher.i18n = this.#i18n;
-    parts.toolbar.append(
-      el('div', { class: 'lead' }, parts.toggle, parts.path),
-      parts.modes,
-      el('div', { class: 'actions' }, parts.saveState, parts.history, parts.exportPdf, parts.saveAll, parts.focus, themeSwitcher, parts.settings),
-    );
+    parts.lead.append(parts.toggle, parts.path);
+    parts.actions.append(parts.saveState, parts.history, parts.exportPdf, parts.download, parts.saveAll, parts.focus, themeSwitcher, parts.settings);
+    parts.moreButton.style.setProperty('anchor-name', '--housemd-more');
+    parts.moreButton.addEventListener('click', () => (parts.moreMenu.matches(':popover-open') ? parts.moreMenu.hidePopover() : parts.moreMenu.showPopover()));
+    parts.moreMenu.addEventListener('click', (event) => {
+      if ((event.target as Element).closest('button')?.parentElement === parts.moreMenu) parts.moreMenu.hidePopover();
+    });
+    parts.moreMenu.addEventListener('focusout', (event) => {
+      const next = event.relatedTarget as Node | null;
+      if (next && !parts.moreMenu.contains(next) && next !== parts.moreButton && parts.moreMenu.matches(':popover-open')) parts.moreMenu.hidePopover();
+    });
+    parts.moreMenu.addEventListener('toggle', (event) => {
+      const open = (event as ToggleEvent).newState === 'open';
+      parts.moreButton.setAttribute('aria-expanded', String(open));
+      if (open) requestAnimationFrame(() => parts.moreMenu.querySelector('button')?.focus());
+      else if (document.activeElement === document.body || parts.moreMenu.contains(document.activeElement)) parts.moreButton.focus();
+    });
+    parts.toolbar.append(parts.lead, parts.modes, parts.actions);
     parts.main.append(parts.toolbar);
     return parts;
   }
@@ -591,6 +696,39 @@ export class HmdWorkspace extends HmdElement {
       return null;
     }
     return (this.#slots[name] ??= create());
+  }
+
+  /**
+   * Scarica la copia in memoria del file singolo (una nota nuova col nome dalla prima riga), oppure, con la
+   * File System Access API, la salva sul posto: la sessione passa al file vero. Prima si mette al sicuro quello
+   * che è ancora nell'editor. Annullare il selettore non cambia né annuncia nulla; un errore lascia la nota com'è.
+   */
+  async #download(): Promise<void> {
+    const file = this.#singleFile;
+    if (!isMemoryFile(file)) return;
+    const say = (key: string) => { if (this.#parts && this.#i18n) announce(this.#parts.deferredAnnounce, this.#i18n.t(key), true); };
+    this.#downloadError = false;
+    try {
+      await this.#workspace?.saveAll();
+      const blob = (await file.read()).blob;
+      const name = file.newNote ? noteName(await blob.text(), new Date()) : file.name;
+      const target = file.newNote && this.#saveFileAs ? await this.#saveFileAs(name) : null;
+      if (target) {
+        await target.write(blob);
+        file.takeDownload();
+        emit(this, 'hmd-workspace-saved-in-place', { file: { ...target, sessionId: this.#workspaceId } });
+        return;
+      }
+      // Selettore annullato: nessun download di ripiego, nessun annuncio.
+      if (file.newNote && this.#saveFileAs) return;
+      downloadFile(name, blob);
+      file.takeDownload();
+      // Conferma anche quando l'indicatore era già «Salvato» (secondo download): nessun cambio da sentire lì.
+      say('mobile.downloadStarted');
+    } catch {
+      this.#downloadError = true;
+      this.#loop.update();
+    }
   }
 
   /**
@@ -639,6 +777,7 @@ export class HmdWorkspace extends HmdElement {
         'hmd-doc-change': (event) => this.#docChanged(event.detail.changes, event.detail),
         'hmd-selection': (event) => this.#onSelection(event.detail.range),
         'hmd-top-line': (event) => {
+          this.#trackLine(event.detail.line);
           if (this.#shown === 'split') this.#slots.previewPane?.querySelector('hmd-preview')?.scrollToLine(event.detail.line);
         },
       },
@@ -671,7 +810,8 @@ export class HmdWorkspace extends HmdElement {
       if (doc) ai?.documentChanged(doc.path, { iterChangedRanges: () => {}, mapPos: (n: number) => n } as never, true);
     }
     if (!doc) this.#historyOpen = false;
-    if (doc && doc.path !== this.#lastFile) writeLastFile(this.#workspaceId, doc.path);
+    // Il file singolo non ha un «ultimo file» da ricordare: si riapre da solo (`#reopen`).
+    if (doc && doc.path !== this.#lastFile && !this.#singleFile) writeLastFile(this.#workspaceId, doc.path);
     this.#lastFile = doc?.path ?? this.#lastFile;
     this.#watchOrphans(workspace, state);
     this.#reopen(workspace, state);
@@ -682,10 +822,12 @@ export class HmdWorkspace extends HmdElement {
     const panel = sidePanel(shown);
     const width = shown === 'ai' ? this.#aiWidth : this.#sidebarWidth;
     parts.layout.inert = settingsOpen;
-    const columns = gridColumns(this.#sidebarOpen, width);
+    const phone = this.#phone;
+    const columns = gridColumns(this.#sidebarOpen, width, phone);
     if (parts.layout.style.gridTemplateColumns !== columns) parts.layout.style.gridTemplateColumns = columns;
-    const aside = this.#slot('aside', this.#sidebarOpen, () => el('aside', { class: 'sidebar' }));
-    const resizer = this.#slot('resizer', this.#sidebarOpen, () =>
+    toggleAttr(parts.layout, 'data-files', phone && this.#filesOpen, '');
+    const aside = this.#slot('aside', phone ? this.#filesOpen : this.#sidebarOpen, () => el('aside', { class: 'sidebar' }));
+    const resizer = this.#slot('resizer', this.#sidebarOpen && !phone, () =>
       el('div', {
         class: 'resizer',
         role: 'separator',
@@ -702,7 +844,7 @@ export class HmdWorkspace extends HmdElement {
       toggleAttr(resizer, 'aria-valuemin', true, String(WIDTH_LIMITS[panel].min));
       toggleAttr(resizer, 'aria-valuemax', true, String(WIDTH_LIMITS[panel].max));
     }
-    place(parts.layout, [...(aside && resizer ? [aside, resizer] : []), parts.main]);
+    place(parts.layout, [...(aside && (resizer || phone) ? [aside] : []), ...(aside && resizer ? [resizer] : []), parts.main]);
 
     // Barra degli strumenti.
     const sidebarLabel = this.#sidebarOpen ? t('sidebar.hide') : t('sidebar.show');
@@ -715,8 +857,17 @@ export class HmdWorkspace extends HmdElement {
       parts.toggle.dataset.icon = toggleIcon;
     }
     setText(parts.path, doc?.path ?? t('toolbar.noFile'));
+    setText(parts.filesButton, t('mobile.files'));
+    toggleAttr(parts.moreButton, 'aria-label', true, t('mobile.more'));
+    place(parts.lead, [phone ? parts.filesButton : parts.toggle, parts.path]);
+    const barActions = [parts.history, parts.exportPdf, parts.saveAll, parts.focus, parts.toolbar.querySelector('hmd-theme-switcher')!, parts.settings];
+    // A telefono la modalità focus accesa tiene fuori dal menu il pulsante per uscirne: sempre sotto il pollice.
+    const exitFocus = phone && this.#focusMode;
+    place(parts.actions, phone ? [parts.saveState, ...(exitFocus ? [parts.focus] : []), parts.download, parts.moreButton] : [parts.saveState, barActions[0], barActions[1], parts.download, ...barActions.slice(2)]);
+    place(parts.toolbar, phone ? [parts.lead, parts.modes, parts.actions, parts.moreMenu] : [parts.lead, parts.modes, parts.actions]);
+    place(parts.moreMenu, phone ? barActions.filter((action) => !(exitFocus && action === parts.focus)) : []);
     toggleAttr(parts.modes, 'aria-label', true, t('toolbar.modes'));
-    const modes = ai ? MODES : PANE_MODES;
+    const modes = phone ? PHONE_MODES : ai ? MODES : PANE_MODES;
     for (const m of modes) {
       const button = parts.modeButtons.get(m.id)!;
       toggleAttr(button, 'aria-pressed', true, String(shown === m.id));
@@ -724,7 +875,7 @@ export class HmdWorkspace extends HmdElement {
       toggleAttr(button, 'data-tooltip', true, t(m.label));
     }
     place(parts.modes, modes.map((m) => parts.modeButtons.get(m.id)!));
-    const indicator = saveIndicator(doc);
+    const indicator = saveIndicator(doc, pendingDownload(this.#singleFile));
     toggleAttr(parts.saveState, 'data-state', true, indicator.state);
     toggleAttr(parts.saveState, 'aria-live', true, indicator.live);
     toggleAttr(parts.saveState, 'role', !!indicator.role, indicator.role ?? '');
@@ -739,6 +890,7 @@ export class HmdWorkspace extends HmdElement {
     toggleAttr(parts.history, 'aria-label', true, t('toolbar.history'));
     toggleAttr(parts.history, 'data-tooltip', true, t('toolbar.history'));
     if (doc) this.#exportNote = false;
+    setText(parts.downloadNote, this.#downloadError ? t('mobile.exportError') : '');
     announce(parts.exportNote, this.#exportNote ? t('toolbar.export.noDocument') : '', this.#exportNote && (this.#announceAgain.export || !parts.exportNote.isConnected));
     this.#announceAgain.export = false;
     toggleAttr(parts.exportPdf, 'aria-label', true, t('toolbar.export'));
@@ -752,6 +904,11 @@ export class HmdWorkspace extends HmdElement {
     this.#announceAgain.focusNote = false;
     announce(parts.focusAnnounce, this.#focusSaid, this.#focusSaid !== '' && this.#announceAgain.focusSaid);
     this.#announceAgain.focusSaid = false;
+    // Il download sta nella barra solo con la copia in memoria: con il file vero il salvataggio è quello automatico.
+    parts.download.hidden = !isMemoryFile(this.#singleFile);
+    const saveInPlace = isMemoryFile(this.#singleFile) && this.#singleFile.newNote && !!this.#saveFileAs;
+    toggleAttr(parts.download, 'aria-label', true, t(saveInPlace ? 'mobile.save' : 'toolbar.download'));
+    toggleAttr(parts.download, 'data-tooltip', true, t(saveInPlace ? 'mobile.save' : 'toolbar.download'));
     toggleAttr(parts.saveAll, 'aria-label', true, t('toolbar.saveAll'));
     toggleAttr(parts.saveAll, 'data-tooltip', true, t('toolbar.saveAll'));
     toggleAttr(parts.settings, 'aria-label', true, t('toolbar.settings'));
@@ -777,7 +934,7 @@ export class HmdWorkspace extends HmdElement {
       setText(empty.firstElementChild!, t('empty.hint'));
       setText(empty.lastElementChild!, t('file.new'));
     }
-    place(parts.main, [parts.toolbar, ...(this.#historyNote ? [parts.historyNote] : []), ...(this.#exportNote ? [parts.exportNote] : []), ...(this.#focusNote ? [parts.focusNote] : []), parts.saveAllBanner, parts.historyBanner, parts.wsBanner, parts.docBanner, ...(conflict ? [conflict] : []), (review ?? panes ?? empty)!]);
+    place(parts.main, [parts.toolbar, ...(this.#historyNote ? [parts.historyNote] : []), ...(this.#exportNote ? [parts.exportNote] : []), ...(this.#downloadError ? [parts.downloadNote] : []), ...(this.#focusNote ? [parts.focusNote] : []), parts.saveAllBanner, parts.historyBanner, parts.wsBanner, parts.docBanner, ...(conflict ? [conflict] : []), (review ?? panes ?? empty)!]);
 
     // Impostazioni sopra l'area di lavoro, e gli avvisi.
     const settings = this.#slot('settings', settingsOpen, () => this.#createSettings());
@@ -916,7 +1073,7 @@ export class HmdWorkspace extends HmdElement {
       assign(aiSidebar, 'syncNeedsPermission', !!this.#sync?.needsPermission);
       assign(aiSidebar, 'i18n', i18n);
       place(aside, [aiSidebar]);
-      for (const name of ['treeHeader', 'folderNote', 'sidebarBanner', 'newFile', 'search', 'orphans', 'tree'] as const) delete this.#slots[name];
+      for (const name of ['treeHeader', 'folderNote', 'singleFileNote', 'sidebarBanner', 'newFile', 'search', 'orphans', 'tree'] as const) delete this.#slots[name];
       return;
     }
     const header = this.#slot('treeHeader', true, () =>
@@ -942,19 +1099,27 @@ export class HmdWorkspace extends HmdElement {
       ),
     )!;
     const [hide, folder, newFile, newFolder] = [...header.children] as HTMLButtonElement[];
-    this.#slots.newFile = newFile;
-    for (const [button, label] of [[hide, t('sidebar.hide')], [newFile, t('file.new')], [newFolder, t('folder.new')]] as const) {
+    // Con un file singolo non c'è una cartella in cui creare: i pulsanti non ci sono (la nota dice perché).
+    const single = !!this.#singleFile;
+    newFile.hidden = single;
+    newFolder.hidden = single;
+    this.#slots.newFile = single ? undefined : newFile;
+    for (const [button, label] of [[hide, t(this.#phone ? 'mobile.closeFiles' : 'sidebar.hide')], [newFile, t('file.new')], [newFolder, t('folder.new')]] as const) {
       toggleAttr(button, 'aria-label', true, label);
       toggleAttr(button, 'data-tooltip', true, label);
     }
     this.#folderButton = folder;
     setText(folder, state.name);
+    // Con un file singolo il nome da solo sembra il file, non l'azione: il nome accessibile dice cosa fa.
+    toggleAttr(folder, 'aria-label', !!this.#singleFile, t('sidebar.openOtherFileNamed', { file: this.#singleFile?.name ?? '' }));
     toggleAttr(folder, 'data-busy', !!folderBlocker(this.#switchingFolder), '');
     if (!folderBlocker(this.#switchingFolder)) this.#folderNote = false;
     const folderNote = this.#slot('folderNote', this.#folderNote, () => el('p', { class: 'note sidebarNote', role: 'status' }));
     if (folderNote) announce(folderNote, t('folder.opening'), this.#announceAgain.folder || !folderNote.isConnected);
     this.#announceAgain.folder = false;
-    toggleAttr(folder, 'data-tooltip', true, t('sidebar.changeFolder'));
+    toggleAttr(folder, 'data-tooltip', true, t(single ? 'sidebar.openOtherFile' : 'sidebar.changeFolder'));
+    const singleNote = this.#slot('singleFileNote', single, () => el('p', { class: 'singleFileNote' }));
+    if (singleNote) setText(singleNote, t(isMemoryFile(this.#singleFile) ? 'singleFile.noteDownload' : 'singleFile.note'));
     const search = this.#slot('search', true, () => el('hmd-search-panel', { on: { 'hmd-search-open': (event) => void this.#openFile(event.detail.path, event.detail.terms) } }))!;
     assign(search, 'index', workspace.search);
     assign(search, 'indexRevision', state.indexRevision);
@@ -981,9 +1146,10 @@ export class HmdWorkspace extends HmdElement {
     assign(tree, 'nodes', memo.tree!);
     assign(tree, 'openPath', doc?.path ?? null);
     assign(tree, 'drafts', memo.draftSet!);
+    assign(tree, 'singleFile', single);
     assign(tree, 'i18n', i18n);
     const sidebarBanner = this.#slot('sidebarBanner', true, () => el('hmd-banner', { class: 'noteBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key) } }))!;
-    place(aside, [header, ...(folderNote ? [folderNote] : []), sidebarBanner, search, ...(orphans ? [orphans] : []), tree]);
+    place(aside, [header, ...(folderNote ? [folderNote] : []), ...(singleNote ? [singleNote] : []), sidebarBanner, search, ...(orphans ? [orphans] : []), tree]);
     delete this.#slots.aiSidebar;
   }
 
@@ -1096,6 +1262,7 @@ export class HmdWorkspace extends HmdElement {
         el('hmd-preview', {
           on: {
             'hmd-top-line': (event) => {
+              this.#trackLine(event.detail.line);
               if (this.#shown === 'split') (this.#slots.editorPane?.firstElementChild as HmdEditor | undefined)?.scrollToLine(event.detail.line);
             },
             'hmd-open-wiki': (event) => {
@@ -1119,7 +1286,35 @@ export class HmdWorkspace extends HmdElement {
       assign(preview, 'highlight', this.#highlight);
       assign(preview, 'i18n', i18n);
     }
+    if (this.#carryLine && this.#phone) {
+      const pane = (editorPane ?? previewPane)?.firstElementChild;
+      if (pane && !this.#restoring.has(pane)) {
+        this.#restoring.add(pane);
+        this.#restoreLine(pane as HmdEditor | HmdPreview);
+      }
+    }
     place(panes, [...(editorPane ? [editorPane] : []), ...(historyPane ? [historyPane] : previewPane ? [previewPane] : [])]);
+    if (this.#entryFocus && editorPane) {
+      this.#entryFocus = false;
+      const editor = editorPane.firstElementChild as HmdEditor;
+      requestAnimationFrame(() => editor.focus());
+    }
+  }
+
+  /** Finché il riquadro nuovo non è stato portato alla riga di prima, il suo scroll iniziale non la sovrascrive. */
+  #trackLine(line: number): void {
+    if (!this.#carryLine) this.#readLine = line;
+  }
+
+  /** A telefono Editor e Anteprima si alternano: il riquadro appena creato riparte dalla riga che si leggeva. */
+  #restoreLine(pane: HmdEditor | HmdPreview): void {
+    const line = this.#readLine;
+    const settle = (): void => {
+      pane.scrollToLine(line);
+      requestAnimationFrame(() => (this.#carryLine = false));
+    };
+    if ('ready' in pane) void pane.ready().then(settle);
+    else requestAnimationFrame(() => requestAnimationFrame(settle));
   }
 
   #createSettings(): HmdSettings {
@@ -1187,7 +1382,7 @@ export class HmdWorkspace extends HmdElement {
   #reopen(workspace: Workspace, state: WorkspaceState): void {
     if (this.#reopened || state.status !== 'ready') return;
     this.#reopened = true;
-    const plan = reopenPlan(readLastFile(this.#workspaceId), this.#files(state));
+    const plan = reopenPlan(this.#singleFile?.name ?? readLastFile(this.#workspaceId), this.#files(state));
     // Dopo il render: aprire un file notifica, e una notifica dentro il render chiede solo un'altra passata.
     if (plan.kind === 'open') queueMicrotask(() => void this.#openFile(plan.path));
     else if (plan.kind === 'draft') {
@@ -1209,6 +1404,7 @@ export class HmdWorkspace extends HmdElement {
     }
     const controller = (this.#accessLost = new AbortController());
     const handle = this.#handle;
+    const file = this.#singleFile;
     // Dopo il render (come l'effetto di React): il dialog modale sposta il focus.
     queueMicrotask(() => {
       if (controller.signal.aborted) return;
@@ -1217,7 +1413,7 @@ export class HmdWorkspace extends HmdElement {
         t: i18n.t,
         signal: controller.signal,
         onResume: async () => {
-          const granted = !!handle && (await requestAccess(handle));
+          const granted = file ? !!(await file.requestAccess?.()) : !!handle && (await requestAccess(handle));
           if (granted) await workspace.resume();
           return granted;
         },

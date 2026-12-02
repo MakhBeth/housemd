@@ -139,9 +139,23 @@ export class HmdEditor extends HmdDocElement {
       this.#recenter();
     }
     this.#view.scrollDOM.addEventListener('scroll', () => this.#onScroll(), { passive: true, signal });
+    this.#keepCaretVisible(this.#view, signal);
     // Una lingua nuova: il nome del contenuto subito (contentAttributes lo rilegge solo al prossimo aggiornamento,
     // e un aggiornamento vuoto qui passerebbe dalla sessione).
     if (this.i18n) this.watch(this.i18n, () => this.#relabel(), signal);
+  }
+
+  /** Un resize del riquadro (tastiera virtuale, rotazione) non deve lasciare il cursore fuori vista: in typewriter al centro, altrimenti il minimo scroll. */
+  #keepCaretVisible(view: EditorView, signal: AbortSignal): void {
+    let first = true;
+    const observer = new ResizeObserver(() => {
+      // La prima notifica è la misura iniziale, non un resize.
+      if (first) { first = false; return; }
+      if (this.#view !== view || !view.hasFocus) return;
+      view.dispatch({ effects: this.#typewriterOn() ? centerEffect(view.state) : EditorView.scrollIntoView(view.state.selection.main.head, { y: 'nearest' }) });
+    });
+    observer.observe(view.scrollDOM);
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true });
   }
 
   /** Un altro store con l'editor collegato: le iscrizioni passano dal vecchio al nuovo e il nome si riscrive. */

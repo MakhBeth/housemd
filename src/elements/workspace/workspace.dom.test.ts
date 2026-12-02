@@ -12,6 +12,7 @@ import '../define';
 import type { AiController } from '../../ai/aiController';
 import { defaultProfile } from '../../ai/profiles';
 import type { SyncBinding } from '../../ai/syncBinding';
+import { memoryFile, newNoteFile, singleFileOps, type SingleFile } from '../../fs/singleFile';
 import { createWorkspaceFS } from '../../fs/workspaceFS';
 import { memoryOps } from '../../fs/testing/memoryOps';
 import { EN_MESSAGES } from '../../i18n/messages';
@@ -59,10 +60,10 @@ function routeWindow(): RouteWindow & { hashValue: string } {
   return win;
 }
 
-async function mount(options: { files?: Record<string, string>; ai?: boolean; lastFile?: string; failWrite?: (path: string) => boolean; history?: object; buffers?: ReturnType<typeof memoryBufferStore> } = {}) {
+async function mount(options: { files?: Record<string, string>; ai?: boolean; lastFile?: string; failWrite?: (path: string) => boolean; history?: object; buffers?: ReturnType<typeof memoryBufferStore>; singleFile?: SingleFile; entry?: 'write' | 'read'; welcome?: string } = {}) {
   const ops = memoryOps({ failWrite: options.failWrite });
   for (const [path, text] of Object.entries(options.files ?? { 'a.md': '# A', 'b.md': '# B' })) ops.setFile(path, text);
-  const workspace = new Workspace({ fs: createWorkspaceFS(ops), workspaceId: 'ws', name: 'notes', buffers: options.buffers ?? memoryBufferStore(), history: options.history as never });
+  const workspace = new Workspace({ fs: createWorkspaceFS(options.singleFile ? singleFileOps(options.singleFile) : ops), workspaceId: 'ws', name: 'notes', buffers: options.buffers ?? memoryBufferStore(), history: options.history as never });
   await workspace.load();
   if (options.lastFile) storage.set('housemd:lastFile:ws', JSON.stringify(options.lastFile));
   const counted = countListeners(createI18nStore({ locale: 'en', messages: EN_MESSAGES, load: async (locale) => ({ locale, messages: EN_MESSAGES }), persist() {} }));
@@ -86,6 +87,9 @@ async function mount(options: { files?: Record<string, string>; ai?: boolean; la
   el.syncFor = () => ({ subscribe: () => () => {}, getState: () => ({ sync: null, handle: null, permission: false }), needsPermission: false, dispose() {} }) as unknown as SyncBinding;
   el.workspaceId = 'ws';
   el.handle = null;
+  el.singleFile = options.singleFile ?? null;
+  if (options.entry) el.entry = options.entry;
+  if (options.welcome) el.welcome = options.welcome;
   el.i18n = i18n;
   el.theme = theme;
   el.route = route;
@@ -646,5 +650,241 @@ test('Export PDF: the print sheet survives a render while the preview is getting
     assert.equal(el.querySelector(':scope > .printSheet'), null);
   } finally {
     proto.ready = original;
+  }
+});
+
+test('a single file in memory: opened by itself, no New file or New folder, a note on what is missing, Download in the toolbar', async () => {
+  const file = memoryFile({ name: 'note.md', blob: new Blob(['# Note']), lastModified: 1 });
+  const { el, workspace, button } = await mount({ singleFile: file });
+  await waitFor(() => workspace.getState().doc?.path === 'note.md');
+  const header = el.querySelector('aside > .sidebarHeader')!;
+  assert.ok([...header.querySelectorAll<HTMLButtonElement>('button')].filter((b) => !b.hidden).every((b) => b.getAttribute('aria-label') !== EN_MESSAGES['file.new'] && b.getAttribute('aria-label') !== EN_MESSAGES['folder.new']));
+  assert.equal(header.querySelector('.folder')!.getAttribute('data-tooltip'), EN_MESSAGES['sidebar.openOtherFile']);
+  assert.equal(header.querySelector('.folder')!.getAttribute('aria-label'), EN_MESSAGES['sidebar.openOtherFileNamed'].replace('{file}', 'note.md'));
+  assert.equal(el.querySelector('hmd-file-tree')!.singleFile, true);
+  assert.equal(el.querySelector('aside .singleFileNote')!.textContent, EN_MESSAGES['singleFile.noteDownload']);
+  const download = button(EN_MESSAGES['toolbar.download']);
+  assert.equal(download.hidden, false);
+
+  workspace.edit('# Changed');
+  await workspace.flush(true);
+  await waitFor(() => el.querySelector('.saveState')?.textContent === EN_MESSAGES['save.notDownloaded']);
+  const unload = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(unload);
+  assert.equal(unload.defaultPrevented, true, 'not downloaded: the page asks before closing');
+
+  const urls: Blob[] = [];
+  Object.assign(URL, { createObjectURL: (blob: Blob) => (urls.push(blob), 'blob:x'), revokeObjectURL() {} });
+  download.click();
+  await waitFor(() => urls.length === 1);
+  assert.equal(await urls[0]!.text(), '# Changed');
+  await waitFor(() => el.querySelector(':scope > p.visually-hidden[role="status"]:last-of-type')?.textContent === EN_MESSAGES['mobile.downloadStarted']);
+  await waitFor(() => el.querySelector('.saveState')?.textContent === EN_MESSAGES['save.saved']);
+});
+
+const Anchor = document.createElement('a').constructor as typeof HTMLAnchorElement;
+
+/** Cattura i download: nome del file e contenuto, senza toccare la rete né il disco. */
+function captureDownloads() {
+  const downloads: { name: string; blob: Blob }[] = [];
+  const blobs = new Map<string, Blob>();
+  const originalClick = Anchor.prototype.click;
+  Object.assign(URL, { createObjectURL: (blob: Blob) => (blobs.set(`blob:${blobs.size}`, blob), `blob:${blobs.size - 1}`), revokeObjectURL() {} });
+  Anchor.prototype.click = function (this: HTMLAnchorElement) {
+    downloads.push({ name: this.download, blob: blobs.get(this.href.replace(/^.*blob:/, 'blob:'))! });
+  };
+  return { downloads, restore: () => void (Anchor.prototype.click = originalClick) };
+}
+
+test('a new note downloads with the name from its first line; an opened file keeps its own', async () => {
+  const captured = captureDownloads();
+  try {
+    const note = newNoteFile('Untitled.md');
+    const { workspace, button } = await mount({ singleFile: note });
+    await waitFor(() => workspace.getState().doc?.path === 'Untitled.md');
+    workspace.edit('# Spesa');
+    await workspace.flush(true);
+    button(EN_MESSAGES['toolbar.download']).click();
+    await waitFor(() => captured.downloads.length === 1);
+    assert.equal(captured.downloads[0]!.name, 'Spesa.md');
+
+    const opened = memoryFile({ name: 'note.md', blob: new Blob(['# Altro']), lastModified: 1 });
+    const second = await mount({ singleFile: opened });
+    await waitFor(() => second.workspace.getState().doc?.path === 'note.md');
+    second.button(EN_MESSAGES['toolbar.download']).click();
+    await waitFor(() => captured.downloads.length === 2);
+    assert.equal(captured.downloads[1]!.name, 'note.md');
+  } finally {
+    captured.restore();
+  }
+});
+
+test('a new note with the save picker: Save writes to the chosen file and the session moves to it; cancelling changes nothing', async () => {
+  const captured = captureDownloads();
+  try {
+    const note = newNoteFile('Untitled.md');
+    const { el, workspace, button } = await mount({ singleFile: note });
+    await waitFor(() => workspace.getState().doc?.path === 'Untitled.md');
+    const asked: string[] = [];
+    const written: string[] = [];
+    let answer: 'cancel' | 'save' = 'cancel';
+    el.saveFileAs = async (suggested) => {
+      asked.push(suggested);
+      return answer === 'cancel' ? null : { name: suggested, writesToDisk: true, read: async () => ({ blob: new Blob([]), lastModified: 1 }), write: async (data) => void written.push(await new Blob([data]).text()) };
+    };
+    workspace.edit('# Spesa');
+    await workspace.flush(true);
+    const saved: unknown[] = [];
+    el.addEventListener('hmd-workspace-saved-in-place', (event) => saved.push((event as CustomEvent).detail.file));
+    const save = button(EN_MESSAGES['mobile.save']);
+    save.click();
+    await waitFor(() => asked.length === 1);
+    assert.deepEqual(asked, ['Spesa.md']);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual([written.length, saved.length, captured.downloads.length], [0, 0, 0], 'cancelled: nothing written, nothing downloaded');
+    assert.equal(note.pendingDownload, true);
+    assert.equal(el.querySelector(':scope > p.visually-hidden[role="status"]:last-of-type')?.textContent ?? '', '');
+
+    answer = 'save';
+    save.click();
+    await waitFor(() => saved.length === 1);
+    assert.deepEqual(written, ['# Spesa']);
+    assert.equal(note.pendingDownload, false);
+    assert.equal(captured.downloads.length, 0);
+    assert.equal((saved[0] as SingleFile).writesToDisk, true);
+    assert.equal((saved[0] as SingleFile).sessionId, 'ws');
+  } finally {
+    captured.restore();
+  }
+});
+
+test('a session opened with a welcome message announces it once', async () => {
+  const { el } = await mount({ welcome: 'Saved as “Spesa.md”' });
+  await waitFor(() => el.querySelector(':scope > p.visually-hidden[role="status"]:last-of-type')?.textContent === 'Saved as “Spesa.md”');
+});
+
+test('an export that fails shows the error next to the toolbar and keeps the note to download', async () => {
+  const captured = captureDownloads();
+  Anchor.prototype.click = () => { throw new Error('boom'); };
+  try {
+    const note = newNoteFile('Untitled.md');
+    const { el, workspace, button } = await mount({ singleFile: note });
+    await waitFor(() => workspace.getState().doc?.path === 'Untitled.md');
+    workspace.edit('# Spesa');
+    await workspace.flush(true);
+    button(EN_MESSAGES['toolbar.download']).click();
+    await waitFor(() => el.querySelector('main p.toolbarNote[role="alert"]')?.textContent === EN_MESSAGES['mobile.exportError']);
+    assert.equal(el.querySelector<HTMLElement>('main p.toolbarNote[role="alert"]')!.classList.contains('visually-hidden'), false);
+    assert.equal(note.pendingDownload, true);
+  } finally {
+    captured.restore();
+  }
+});
+
+test('a folder: no Download button and no single file note', async () => {
+  const { el, button } = await mount();
+  assert.equal(button(EN_MESSAGES['toolbar.download']).hidden, true);
+  assert.equal(el.querySelector('.singleFileNote'), null);
+  assert.equal(el.querySelector('aside .folder')!.hasAttribute('aria-label'), false);
+});
+
+/** matchMedia finto: `set(true)` porta il workspace a telefono, come un ridimensionamento. */
+function fakePhone(matches: boolean) {
+  const listeners = new Set<() => void>();
+  const media = {
+    matches,
+    media: '',
+    addEventListener: (_: string, fn: () => void) => void listeners.add(fn),
+    removeEventListener: (_: string, fn: () => void) => void listeners.delete(fn),
+  };
+  (window as unknown as { matchMedia: () => unknown }).matchMedia = () => media;
+  return (value: boolean) => {
+    media.matches = value;
+    listeners.forEach((fn) => fn());
+  };
+}
+
+test('on a phone: the host has `phone`, no sidebar or separator, and the selector has only Editor and Preview', async () => {
+  const set = fakePhone(true);
+  try {
+    const { el, workspace, button } = await mount();
+    await workspace.openFile('a.md');
+    assert.ok(el.hasAttribute('phone'));
+    assert.equal(el.querySelector('aside'), null);
+    assert.equal(el.querySelector('.resizer'), null);
+    assert.equal((el.querySelector('.layout') as HTMLElement).style.gridTemplateColumns, 'minmax(0, 1fr)');
+    assert.deepEqual([...el.querySelectorAll('.modes button')].map((b) => b.getAttribute('aria-label')), [EN_MESSAGES['mode.editor'], EN_MESSAGES['mode.preview']]);
+    // «Divisa» nelle preferenze: a telefono si vede l'editor da solo.
+    assert.deepEqual([...el.querySelector('.panes')!.children].map((c) => c.firstElementChild!.localName), ['hmd-editor']);
+    button(EN_MESSAGES['mode.preview']).click();
+    assert.deepEqual([...el.querySelector('.panes')!.children].map((c) => c.firstElementChild!.localName), ['hmd-preview']);
+    set(false);
+    assert.ok(!el.hasAttribute('phone'));
+    assert.ok(el.querySelector('aside'));
+  } finally {
+    fakePhone(false);
+  }
+});
+
+test('on a phone: Files opens the file view with the focus on its first control, choosing a file closes it, the focus goes back to Files', async () => {
+  fakePhone(true);
+  try {
+    const { el, workspace } = await mount();
+    await workspace.openFile('a.md');
+    const files = () => [...el.querySelectorAll('button')].find((b) => b.textContent === EN_MESSAGES['mobile.files'])!;
+    files().focus();
+    files().click();
+    const aside = el.querySelector('aside')!;
+    assert.ok(aside);
+    assert.equal(el.querySelector('.layout')!.getAttribute('data-files'), '');
+    await waitFor(() => document.activeElement === aside.querySelector('button'));
+    assert.equal(aside.querySelector('button')!.getAttribute('aria-label'), EN_MESSAGES['mobile.closeFiles']);
+    aside.querySelector<HTMLButtonElement>('button')!.click();
+    assert.equal(el.querySelector('aside'), null);
+    await waitFor(() => document.activeElement === files());
+    files().click();
+    el.querySelector<HTMLButtonElement>('aside [data-tree-item="b.md"]')!.click();
+    await waitFor(() => workspace.getState().doc?.path === 'b.md');
+    assert.equal(el.querySelector('aside'), null);
+  } finally {
+    fakePhone(false);
+  }
+});
+
+test('on a phone: the header keeps Files, the name and Download; the rest is in the More menu', async () => {
+  fakePhone(true);
+  try {
+    const singleFile = memoryFile({ name: 'note.md', blob: new Blob(['# Note']), lastModified: 0 });
+    const { el, workspace } = await mount({ files: {}, singleFile });
+    await workspace.openFile('note.md');
+    const outside = [...el.querySelectorAll('.toolbar > .actions > button')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
+    assert.deepEqual(outside, [EN_MESSAGES['toolbar.download'], EN_MESSAGES['mobile.more']]);
+    const menu = el.querySelector('.moreMenu')!;
+    assert.deepEqual([...menu.querySelectorAll(':scope > button')].map((b) => b.getAttribute('aria-label')), [EN_MESSAGES['toolbar.history'], EN_MESSAGES['toolbar.export'], EN_MESSAGES['toolbar.saveAll'], EN_MESSAGES['toolbar.focus'], EN_MESSAGES['toolbar.settings']]);
+    assert.ok(menu.querySelector('hmd-theme-switcher'));
+  } finally {
+    fakePhone(false);
+  }
+});
+
+test('on a phone, entry «write» opens the editor with the cursor in it; entry «read» opens the preview without focusing the editor', async () => {
+  fakePhone(true);
+  try {
+    for (const entry of ['write', 'read'] as const) {
+      const file = newNoteFile('Untitled.md', () => 1);
+      const { el, workspace } = await mount({ singleFile: file, entry });
+      await workspace.openFile('Untitled.md');
+      const panes = () => [...el.querySelector('.panes')!.children].map((c) => c.firstElementChild!.localName);
+      if (entry === 'write') {
+        assert.deepEqual(panes(), ['hmd-editor']);
+        await waitFor(() => !!el.querySelector('hmd-editor')!.contains(document.activeElement));
+      } else {
+        assert.deepEqual(panes(), ['hmd-preview']);
+        assert.ok(!el.querySelector('hmd-editor'));
+      }
+      el.remove();
+    }
+  } finally {
+    fakePhone(false);
   }
 });

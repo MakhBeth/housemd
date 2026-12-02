@@ -95,6 +95,24 @@
       opacity: 1;
     }
 
+    /* Telefono: righe e menu ⋯ da 44px; senza hover il ⋯ resta sempre visibile. */
+    @media (max-width: 599px) {
+      .row,
+      .file {
+        min-height: 44px;
+      }
+
+      .menu button {
+        min-height: 44px;
+      }
+
+      .menuButton {
+        min-width: 44px;
+        min-height: 44px;
+        opacity: 1;
+      }
+    }
+
     .emptyDir {
       color: var(--c-muted);
       font-size: 13px;

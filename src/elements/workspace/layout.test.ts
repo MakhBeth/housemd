@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { clampWidth, gridColumns, MODES, nextPaneMode, PANE_MODES, panesMode, resizeByKey, sidePanel, WIDTH_LIMITS } from './layout';
+import { clampWidth, gridColumns, MODES, nextPaneMode, PANE_MODES, panesMode, nextPhoneMode, phoneMode, PHONE_MODES, resizeByKey, sidePanel, WIDTH_LIMITS } from './layout';
 
 test('four modes; Ctrl+\\ cycles only the three document views', () => {
   assert.deepEqual(MODES.map((m) => m.id), ['editor', 'split', 'preview', 'ai']);
@@ -50,4 +50,24 @@ test('with the history open, Editor mode shows two panes like Split', () => {
   assert.equal(panesMode('editor', true), 'split');
   assert.equal(panesMode('editor', false), 'editor');
   assert.equal(panesMode('preview', true), 'preview');
+});
+
+test('on a phone the split view is the editor, and the mode selector has only Editor and Preview', () => {
+  assert.equal(phoneMode('split'), 'editor');
+  assert.equal(phoneMode('editor'), 'editor');
+  assert.equal(phoneMode('preview'), 'preview');
+  assert.equal(phoneMode('ai'), 'editor');
+  assert.deepEqual(PHONE_MODES.map((m) => m.id), ['editor', 'preview']);
+});
+
+test('on a phone the grid is always one column: the sidebar is never in it', () => {
+  assert.equal(gridColumns(true, 280, true), 'minmax(0, 1fr)');
+  assert.equal(gridColumns(false, 280, true), 'minmax(0, 1fr)');
+  assert.equal(gridColumns(true, 280), '280px 5px minmax(0, 1fr)');
+});
+
+test('on a phone Ctrl+\\ alternates Editor and Preview', () => {
+  assert.equal(nextPhoneMode('editor'), 'preview');
+  assert.equal(nextPhoneMode('split'), 'preview');
+  assert.equal(nextPhoneMode('preview'), 'editor');
 });

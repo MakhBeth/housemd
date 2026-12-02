@@ -15,6 +15,21 @@ export const MODES: ReadonlyArray<{ id: Mode; label: MessageKey; icon: IconName 
 /** Ctrl+\ scorre solo le viste del documento, non la revisione AI. */
 export const PANE_MODES = MODES.filter((m): m is (typeof MODES)[number] & { id: PaneMode } => m.id !== 'ai');
 
+/** Telefono: per larghezza, mai per user agent. Stesso limite del token `--bp-phone` di global.css. */
+export const PHONE_QUERY = '(max-width: 599px)';
+
+/** A telefono non c'è la vista divisa né la revisione AI: il selettore ha solo Editor e Anteprima. */
+export const PHONE_MODES = MODES.filter((m) => m.id === 'editor' || m.id === 'preview');
+
+export function phoneMode(mode: Mode): Mode {
+  return mode === 'preview' ? 'preview' : 'editor';
+}
+
+/** Ctrl+\\ a telefono: solo le due viste visibili. */
+export function nextPhoneMode(mode: Mode): PaneMode {
+  return phoneMode(mode) === 'editor' ? 'preview' : 'editor';
+}
+
 /** Pannello a sinistra: l'albero dei file o, in modalità AI, la chat. Hanno larghezze separate. */
 export type SidePanel = 'sidebar' | 'ai';
 
@@ -52,8 +67,8 @@ export function nextPaneMode(mode: Mode): PaneMode {
 }
 
 /** `grid-template-columns` del layout: pannello, separatore di 5px, area principale. */
-export function gridColumns(sidebarOpen: boolean, width: number): string {
-  return sidebarOpen ? `${width}px 5px minmax(0, 1fr)` : 'minmax(0, 1fr)';
+export function gridColumns(sidebarOpen: boolean, width: number, phone = false): string {
+  return sidebarOpen && !phone ? `${width}px 5px minmax(0, 1fr)` : 'minmax(0, 1fr)';
 }
 
 /** Disposizione dei pannelli: con la cronologia aperta la vista editor ne mostra due, come split. */

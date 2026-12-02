@@ -160,6 +160,16 @@ export class App {
   }
 }
 
+/** Come Safari iOS e Chrome Android: niente selettori di file di sistema, si apre con `<input type="file">`. */
+export async function stubNoFsa(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    for (const name of ['showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker']) {
+      Reflect.deleteProperty(window, name);
+      Reflect.deleteProperty(Window.prototype, name);
+    }
+  });
+}
+
 /** Opzioni impostabili dalla configurazione (`use`). */
 export interface AppOptions {
   /** Ogni errore o avviso in console fa fallire il test: per la suite in sviluppo, dove gli avvisi compaiono in console. */
