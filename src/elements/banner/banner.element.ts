@@ -85,6 +85,13 @@ export class HmdBanner extends HmdElement {
     this.#render();
   }
 
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    // Un banner staccato (sidebar nascosta) non deve chiudere nulla: la conferma passa a un altro banner con il suo conto.
+    for (const timer of this.#timers.values()) clearTimeout(timer);
+    this.#timers.clear();
+  }
+
   #idOf(key: string): string {
     let id = this.#ids.get(key);
     if (!id) this.#ids.set(key, (id = `hmd-banner-${++seq}`));
@@ -191,12 +198,13 @@ export class HmdBanner extends HmdElement {
     // Con il mouse o il focus ancora sulla riga il conto alla rovescia resta sospeso.
     if (row && (row.matches(':hover') || row.contains(document.activeElement))) return;
     clearTimeout(this.#timers.get(key));
-    this.#timers.set(key, setTimeout(() => this.#close(key), CONFIRM_DISMISS_MS));
+    this.#timers.set(key, setTimeout(() => this.#close(key, false), CONFIRM_DISMISS_MS));
   }
 
-  #close(key: string): void {
+  /** `restoreFocus` è falso per la scadenza automatica: toglie la riga senza toccare il focus di nessun altro avviso. */
+  #close(key: string, restoreFocus = true): void {
     const active = document.activeElement;
-    if (active && this.contains(active)) {
+    if (restoreFocus && active && this.contains(active)) {
       // Una nota locale restituisce il focus al controllo che descrive; altrimenti il ripiego del proprietario.
       const control = this.#items.find((item) => item.key === key)?.describes;
       (control?.isConnected ? control : this.focusFallback?.())?.focus();

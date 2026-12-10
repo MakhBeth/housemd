@@ -183,3 +183,41 @@ test('a transient confirmation closes with Esc and with ×', () => {
   button.click();
   assert.deepEqual(closed, ['c', 'c']);
 });
+
+test('auto-dismiss removes only the confirmation and leaves the focus where it is', (ctx) => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const banner = mount();
+  const other = document.createElement('button');
+  document.body.append(other);
+  const closed: string[] = [];
+  banner.addEventListener('hmd-banner-close', (event) => closed.push((event as CustomEvent<{ key: string }>).detail.key));
+  let fallback = 0;
+  banner.focusFallback = () => (fallback++, null);
+  banner.items = [
+    { key: 'c', kind: 'status', text: 'Created a.md', closeLabel: 'Close', transient: true },
+    { key: 'e', kind: 'alert', text: 'Broke', closeLabel: 'Close' },
+  ];
+  const errorClose = banner.querySelector<HTMLButtonElement>('.row .close:not([hidden])')!;
+  errorClose.focus();
+  ctx.mock.timers.tick(5000);
+  assert.deepEqual(closed, ['c']);
+  assert.equal(fallback, 0, 'no focus fallback on auto-close');
+  assert.equal(document.activeElement, errorClose);
+});
+
+test('a detached banner never closes anything; reattached, the countdown restarts', (ctx) => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const banner = mount();
+  const closed: string[] = [];
+  banner.addEventListener('hmd-banner-close', (event) => closed.push((event as CustomEvent<{ key: string }>).detail.key));
+  banner.items = [{ key: 'c', kind: 'status', text: 'Created a.md', closeLabel: 'Close', transient: true }];
+  ctx.mock.timers.tick(1000);
+  banner.remove();
+  ctx.mock.timers.tick(10000);
+  assert.deepEqual(closed, []);
+  document.body.append(banner);
+  ctx.mock.timers.tick(4999);
+  assert.deepEqual(closed, []);
+  ctx.mock.timers.tick(1);
+  assert.deepEqual(closed, ['c']);
+});
