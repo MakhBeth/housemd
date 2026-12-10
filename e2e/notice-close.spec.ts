@@ -35,6 +35,28 @@ test('new file: a visible confirmation in the sidebar, announced once, focus on 
   await expect(page.getByText(message)).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: message })).toHaveCount(0);
   await expect(app.editor()).toBeFocused();
+
+  // Neutral, compact row: text and × in the same container, vertically centred, no danger accent.
+  const row = page.locator('hmd-banner .confirm');
+  await expect(row.getByRole('button')).toBeVisible();
+  const [text, button] = await Promise.all([row.locator('p').boundingBox(), row.getByRole('button').boundingBox()]);
+  expect(Math.abs(text!.y + text!.height / 2 - (button!.y + button!.height / 2))).toBeLessThanOrEqual(2);
+  expect(button!.width).toBeLessThanOrEqual(32);
+  expect(await row.evaluate((node) => getComputedStyle(node).borderLeftColor)).not.toBe(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--c-danger')));
+  await row.getByRole('button').click();
+  await expect(row).toHaveCount(0);
+});
+
+test('new file: the confirmation closes by itself after about 5 s', async ({ app, page }) => {
+  await page.clock.install();
+  await page.getByRole('button', { name: app.t('file.new') }).first().click();
+  const dialog = page.getByRole('dialog', { name: app.t('file.new') });
+  await dialog.getByRole('textbox').fill('auto');
+  await dialog.getByRole('button', { name: app.t('dialog.create') }).click();
+  const row = page.locator('hmd-banner .confirm');
+  await expect(row).toHaveCount(1);
+  await page.clock.runFor(5500);
+  await expect(row).toHaveCount(0);
 });
 
 test('new file from Preview: the editor becomes visible and takes the focus', async ({ app, page }) => {

@@ -630,3 +630,13 @@ Prove a mano di Davide dopo LAB-7: l'errore di salvataggio non si poteva chiuder
 - **Esc** con il focus sulla riga dell'avviso lo chiude (`stopPropagation`, non chiude altro).
 - **Focus dopo la chiusura**: se il focus era nel banner, va all'editor del documento aperto (altrimenti alla toolbar); le note locali con un controllo descritto lo restituiscono a quel controllo. Non si sposta il focus se era altrove.
 - **«Nuovo file»**: nuovo codice `fileCreated` («Creato {name}», `notice.fileCreated`), riga `status` nella sidebar (nel banner workspace se la sidebar è chiusa), un solo annuncio, chiudibile. Dopo la creazione il focus va all'editor del nuovo file. Prima non esisteva alcun messaggio di conferma: non era un canale non montato, mancava il codice.
+
+## Conferma «Creato …» (LAB-430, feedback del 10/12)
+
+La conferma di «Nuovo file» non è un avviso: è un esito positivo non essenziale e senza azioni obbligatorie. Per questo ha una forma propria (`transient` in `BannerItem`), distinta dagli avvisi persistenti:
+
+- riga compatta e neutra nella sidebar (bordo con l'accento, niente colore di errore o di avviso), larga come la sidebar; testo e × (24 px, icona, nome accessibile «Chiudi avviso: …») stanno nello stesso contenitore, centrati sulla stessa riga;
+- testo in `role="status"` (polite), annunciato una sola volta; non sposta né ruba il focus (che va all'editor del nuovo file);
+- si chiude da sola dopo 5 s (`CONFIRM_DISMISS_MS`); hover o focus sulla riga sospendono il conto, all'uscita riparte; × ed Esc chiudono a mano;
+- nessuna animazione, quindi `prefers-reduced-motion` non ha nulla da togliere; in `forced-colors` bordo e pulsante usano i colori di sistema;
+- gli errori persistenti restano righe `alert` o `status` del banner, mai auto-chiusi.

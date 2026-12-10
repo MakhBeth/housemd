@@ -1,6 +1,7 @@
 import { HmdElement } from '../../dom/element';
 import { announce } from '../../dom/announce';
 import { el, setText, toggleAttr } from '../../dom/el';
+import { icon } from '../../dom/icon';
 import { reconcileList } from '../../dom/list';
 import { emit } from '../events';
 import './banner.css';
@@ -23,7 +24,15 @@ export interface BannerItem {
   closeLabel?: string;
   /** Nome accessibile completo di «Chiudi» (es. «Chiudi avviso: …»); la prima parola è il testo visibile. */
   closeName?: string;
+  /**
+   * Conferma di un esito positivo non essenziale: riga compatta e neutra (testo e × nello stesso contenitore),
+   * annunciata una volta in modo polite, senza focus; si chiude da sola dopo 5 s, sospesa con mouse o focus sopra.
+   */
+  transient?: boolean;
 }
+
+/** Dopo quanto una conferma transitoria si chiude da sola. */
+export const CONFIRM_DISMISS_MS = 5000;
 
 let seq = 0;
 
@@ -40,6 +49,8 @@ export class HmdBanner extends HmdElement {
   #alerts: HTMLDivElement | null = null;
   #quiet: HTMLDivElement | null = null;
   #actions: HTMLDivElement | null = null;
+  #confirms: HTMLDivElement | null = null;
+  #timers = new Map<string, ReturnType<typeof setTimeout> | undefined>();
   #ids = new Map<string, string>();
   /** Chiave → controllo descritto dal messaggio, con l'ID aggiunto ai riferimenti già presenti. */
   #described = new Map<string, { control: HTMLElement; id: string }>();
@@ -58,13 +69,14 @@ export class HmdBanner extends HmdElement {
       this.#alerts = el('div', { class: 'alerts' });
       this.#quiet = el('div', { class: 'quiet' });
       this.#actions = el('div', { class: 'actions' });
-      this.append(this.#live, this.#alerts, this.#quiet, this.#actions);
+      this.#confirms = el('div', { class: 'confirms' });
+      this.append(this.#live, this.#alerts, this.#quiet, this.#actions, this.#confirms);
       // Esc con il focus in una riga chiude quel messaggio, se si può chiudere.
       this.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
-        const row = (event.target as Element).closest<HTMLElement>('.row');
+        const row = (event.target as Element).closest<HTMLElement>('.row, .confirm');
         const key = row?.dataset.key;
-        if (!key || !this.#items.find((item) => item.key === key)?.closeLabel) return;
+        if (!key || !(this.#items.find((item) => item.key === key)?.closeLabel ?? this.#items.find((item) => item.key === key)?.closeName)) return;
         event.preventDefault();
         event.stopPropagation();
         this.#close(key);
@@ -81,7 +93,8 @@ export class HmdBanner extends HmdElement {
 
   #render(): void {
     if (!this.#live) return;
-    const items = this.#items;
+    const confirms = this.#items.filter((item) => item.transient);
+    const items = this.#items.filter((item) => !item.transient);
     const status = items.filter((item) => item.kind === 'status' && !item.quiet);
     const alerts = items.filter((item) => item.kind === 'alert' && !item.quiet);
     const quiet = items.filter((item) => item.quiet);
@@ -120,6 +133,7 @@ export class HmdBanner extends HmdElement {
         setText(context, actionable.length > 1 ? (item.text.length > 48 ? `${item.text.slice(0, 48)}…` : item.text) : '');
       },
     );
+    this.#renderConfirms(confirms);
     for (const [key, entry] of [...this.#described]) {
       const item = items.find((candidate) => candidate.key === key);
       if (item?.describes === entry.control) continue;
@@ -132,7 +146,52 @@ export class HmdBanner extends HmdElement {
       reference(item.describes, id);
       this.#described.set(item.key, { control: item.describes, id });
     }
-    for (const key of [...this.#ids.keys()]) if (!items.some((item) => item.key === key)) this.#ids.delete(key);
+    for (const key of [...this.#ids.keys()]) if (!items.some((item) => item.key === key) && !confirms.some((item) => item.key === key)) this.#ids.delete(key);
+  }
+
+  /** Righe di conferma: il testo è la regione `status` della riga, che entra nel DOM già piena, quindi si annuncia con `announce`. */
+  #renderConfirms(confirms: readonly BannerItem[]): void {
+    reconcileList(
+      this.#confirms!,
+      confirms,
+      (item) => item.key,
+      (item) => {
+        const row = el(
+          'div',
+          { class: 'confirm', on: { pointerenter: () => this.#hold(item.key), pointerleave: () => this.#arm(item.key), focusin: () => this.#hold(item.key), focusout: () => this.#arm(item.key) } },
+          el('p', { class: 'message', role: 'status' }),
+          el('button', { class: 'dismiss', on: { click: () => this.#close(item.key) } }, icon('close', { size: 14 })),
+        );
+        return row;
+      },
+      (node, item) => {
+        node.dataset.key = item.key;
+        const text = node.querySelector('p')!;
+        text.id = this.#idOf(item.key);
+        announce(text, item.text, text.textContent === '');
+        const close = node.querySelector('button')!;
+        toggleAttr(close, 'aria-label', true, item.closeName ?? item.closeLabel ?? '');
+        if (!this.#timers.has(item.key)) this.#arm(item.key);
+      },
+    );
+    for (const key of [...this.#timers.keys()]) {
+      if (confirms.some((item) => item.key === key)) continue;
+      clearTimeout(this.#timers.get(key));
+      this.#timers.delete(key);
+    }
+  }
+
+  #hold(key: string): void {
+    clearTimeout(this.#timers.get(key));
+    this.#timers.set(key, undefined);
+  }
+
+  #arm(key: string): void {
+    const row = [...(this.#confirms?.children ?? [])].find((node) => (node as HTMLElement).dataset.key === key);
+    // Con il mouse o il focus ancora sulla riga il conto alla rovescia resta sospeso.
+    if (row && (row.matches(':hover') || row.contains(document.activeElement))) return;
+    clearTimeout(this.#timers.get(key));
+    this.#timers.set(key, setTimeout(() => this.#close(key), CONFIRM_DISMISS_MS));
   }
 
   #close(key: string): void {

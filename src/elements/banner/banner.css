@@ -28,6 +28,45 @@
       background: var(--c-warning-bg);
     }
 
+    /* Conferma discreta: neutra, larga come la sidebar, testo e × nella stessa riga centrata. */
+    .confirm {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin: 8px;
+      padding: 4px 4px 4px 10px;
+      border: 1px solid var(--c-border);
+      border-left: 3px solid var(--c-accent);
+      border-radius: 6px;
+      background: var(--c-surface);
+      color: var(--c-text);
+      font-size: 0.9em;
+    }
+
+    .confirm .message {
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+      overflow-wrap: anywhere;
+    }
+
+    .confirm .dismiss {
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 4px;
+      background: none;
+      color: var(--c-muted);
+      cursor: pointer;
+    }
+
     .row button {
       border: 1px solid var(--c-border);
       background: var(--c-surface);
@@ -58,12 +97,18 @@
 
     @media (forced-colors: active) {
       .message,
+      .confirm,
       .row {
         background: Canvas;
         color: CanvasText;
         border-color: CanvasText;
       }
 
+      .confirm {
+        border: 1px solid CanvasText;
+      }
+
+      .confirm .dismiss,
       .row button {
         color: ButtonText;
         background: ButtonFace;

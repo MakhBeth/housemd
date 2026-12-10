@@ -129,6 +129,7 @@ export function noticeRoutes(
       text: shown,
       closeLabel: t('notice.close'),
       closeName: t('notice.closeNamed', { text: shown }),
+      transient: notice.code === 'fileCreated',
       quiet:
         toDialog ||
         deferred ||
