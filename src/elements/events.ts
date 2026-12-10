@@ -91,7 +91,7 @@ export interface HmdEvents {
   /** Banner: pulsante di azione di una riga (es. «Aggiorna»). */
   'hmd-banner-action': CustomEvent<{ key: string }>;
   /** Banner: «Chiudi» di una riga. */
-  'hmd-banner-close': CustomEvent<{ key: string }>;
+  'hmd-banner-close': CustomEvent<{ key: string; auto?: boolean }>;
   /** Workspace: cambiare cartella (pulsante con il nome della cartella nella sidebar). */
   'hmd-workspace-change-folder': CustomEvent<null>;
 }

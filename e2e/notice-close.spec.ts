@@ -59,6 +59,23 @@ test('new file: the confirmation closes by itself after about 5 s', async ({ app
   await expect(row).toHaveCount(0);
 });
 
+test('the confirmation timing out does not move the focus from a save error', async ({ app, page }) => {
+  await page.clock.install();
+  await page.getByRole('button', { name: app.t('file.new') }).first().click();
+  const dialog = page.getByRole('dialog', { name: app.t('file.new') });
+  await dialog.getByRole('textbox').fill('auto');
+  await dialog.getByRole('button', { name: app.t('dialog.create') }).click();
+  await expect(page.locator('hmd-banner .confirm')).toHaveCount(1);
+  await app.setFlags({ failWrites: true });
+  await app.typeAtEnd('mine');
+  await page.keyboard.press('Control+s');
+  const close = page.locator('hmd-banner .close:not([hidden])');
+  await close.focus();
+  await page.clock.runFor(5500);
+  await expect(page.locator('hmd-banner .confirm')).toHaveCount(0);
+  await expect(close).toBeFocused();
+});
+
 test('new file from Preview: the editor becomes visible and takes the focus', async ({ app, page }) => {
   await page.getByRole('button', { name: app.t('mode.preview') }).click();
   await expect(app.previewPane()).toBeVisible();

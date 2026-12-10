@@ -209,7 +209,7 @@ export class HmdBanner extends HmdElement {
       const control = this.#items.find((item) => item.key === key)?.describes;
       (control?.isConnected ? control : this.focusFallback?.())?.focus();
     }
-    emit(this, 'hmd-banner-close', { key });
+    emit(this, 'hmd-banner-close', restoreFocus ? { key } : { key, auto: true });
   }
 
   #act(key: string): void {
