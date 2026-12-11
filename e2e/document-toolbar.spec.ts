@@ -110,3 +110,11 @@ test('the detail stays open while the pointer crosses to it, and Escape from the
   await page.keyboard.press('Escape');
   await expect(words).toBeHidden();
 });
+
+test('a language change in Settings rewrites the counter', async ({ app, page }) => {
+  await page.getByRole('button', { name: app.t('toolbar.settings') }).click();
+  const settings = page.getByRole('region', { name: app.t('settings.title') });
+  await settings.getByRole('combobox').selectOption('it');
+  await page.getByRole('region', { name: 'Impostazioni' }).getByRole('button', { name: 'Chiudi' }).click();
+  await expect(page.getByRole('group', { name: 'Strumenti del documento' }).getByRole('button')).toContainText('Fino al cursore');
+});

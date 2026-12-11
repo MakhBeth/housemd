@@ -80,7 +80,9 @@ export class HmdDocumentToolbar extends HmdElement {
     this.ownerDocument.addEventListener('pointerdown', (event) => {
       if (!counter.contains(event.target as Node)) this.#set({ pinned: false });
     }, { signal });
-    this.#render();
+    // Lingua cambiata: etichette e separatori dei numeri si riscrivono (watch rende anche subito).
+    if (this.#i18n) this.watch(this.#i18n, () => this.#render(), signal);
+    else this.#render();
   }
 
   #build(): void {

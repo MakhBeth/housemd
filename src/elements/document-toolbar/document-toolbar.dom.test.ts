@@ -12,7 +12,7 @@ installPopoverStub();
 test.afterEach(() => document.body.replaceChildren());
 
 function mount(text = 'Hello world', head = 5, tools = { counter: true }) {
-  const i18n = createI18nStore({ locale: 'en', messages: EN_MESSAGES, load: async (locale) => ({ locale, messages: EN_MESSAGES }), persist() {} });
+  const i18n = createI18nStore({ locale: 'en', messages: EN_MESSAGES, load: async (locale) => ({ locale, messages: locale === 'de' ? { ...EN_MESSAGES, 'textStats.name': 'TESTO' } : EN_MESSAGES }), persist() {} });
   const el = document.createElement('hmd-document-toolbar');
   el.i18n = i18n;
   el.tools = tools;
@@ -22,7 +22,7 @@ function mount(text = 'Hello world', head = 5, tools = { counter: true }) {
   const trigger = () => el.querySelector<HTMLButtonElement>('button')!;
   const detail = () => el.querySelector<HTMLElement>('[popover]')!;
   const counter = () => el.querySelector<HTMLElement>('.counter')!;
-  return { el, trigger, detail, counter };
+  return { el, trigger, detail, counter, i18n };
 }
 
 test('a labelled group with one button: total characters, characters up to the cursor, the full values in its name', () => {
@@ -119,4 +119,13 @@ test('Escape closes a hover-opened detail even with the focus elsewhere', () => 
   assert.equal(detail().matches(':popover-open'), true);
   document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   assert.equal(detail().matches(':popover-open'), false);
+});
+
+test('a language change rewrites labels and number format', async () => {
+  const { el, trigger, i18n } = mount('x'.repeat(12345));
+  assert.match(trigger().textContent!, /Characters: 12,345/);
+  await i18n.setLocale('de');
+  assert.match(trigger().textContent!, /12\.345/);
+  assert.match(trigger().getAttribute('aria-label')!, /^TESTO\./);
+  assert.ok(el.isConnected);
 });
