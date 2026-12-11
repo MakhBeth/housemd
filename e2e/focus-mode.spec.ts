@@ -30,20 +30,82 @@ test('the focus button toggles aria-pressed, greys the other paragraphs and is r
 });
 
 test('Ctrl+Shift+F and the settings checkbox drive the same preference', async ({ app, page }) => {
-  const focus = page.getByRole('button', { name: app.t('toolbar.focus') });
-  await page.getByRole('textbox', { name: app.t('editor.content') }).click();
-  await page.keyboard.press('Control+Shift+F');
-  await expect(focus).toHaveAttribute('aria-pressed', 'true');
-
   await page.getByRole('button', { name: app.t('toolbar.settings') }).click();
   const settings = page.getByRole('region', { name: app.t('settings.title') });
   const box = settings.getByRole('checkbox', { name: app.t('settings.focus') });
-  await expect(box).toBeChecked();
+  await expect(box).not.toBeChecked();
+  await box.check();
   await expect(settings.getByRole('radio', { name: app.t('settings.focus.paragraph') })).toBeChecked();
   await settings.getByRole('radio', { name: app.t('settings.focus.sentence') }).check();
-  await box.uncheck();
   await settings.getByRole('button', { name: app.t('settings.close') }).click();
+  const focus = page.getByRole('button', { name: app.t('toolbar.focus') });
+  await expect(focus).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('textbox', { name: app.t('editor.content') }).click();
+  await page.keyboard.press('Control+Shift+F');
   await expect(focus).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('focus fills the whole viewport: no pane separators, no reserved sidebar or preview space, exit by button and keyboard', async ({ app, page }) => {
+  const exit = () => page.getByRole('button', { name: app.t('toolbar.focus') });
+  const content = page.getByRole('textbox', { name: app.t('editor.content') });
+  await page.getByRole('button', { name: app.t('mode.split') }).click();
+  const before = await page.evaluate(() => ({ sidebar: document.querySelector('aside')!.getBoundingClientRect().width, preview: !!document.querySelector('hmd-preview') }));
+  expect(before.sidebar).toBeGreaterThan(0);
+  expect(before.preview).toBe(true);
+
+  await exit().click();
+  await expect(exit()).toHaveAttribute('aria-pressed', 'true');
+  await expect(content).toBeFocused();
+  const geometry = () =>
+    page.evaluate(() => {
+      const editor = document.querySelector('hmd-editor')!.querySelector('.cm-editor')!.getBoundingClientRect();
+      const scroller = document.querySelector('.cm-scroller')!;
+      return {
+        left: editor.left,
+        top: editor.top,
+        width: editor.width,
+        height: editor.height,
+        vw: innerWidth,
+        vh: innerHeight,
+        overflowX: scroller.scrollWidth > scroller.clientWidth,
+        separators: document.querySelectorAll('[role="separator"]').length,
+        aside: document.querySelectorAll('aside, hmd-preview, hmd-file-tree, hmd-history-panel').length,
+        toolbar: !!document.querySelector('.toolbar'),
+        pageOverflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+  for (const size of [{ width: 1280, height: 800 }, { width: 1024, height: 640 }]) {
+    await page.setViewportSize(size);
+    const g = await geometry();
+    expect(g.left).toBeLessThanOrEqual(1);
+    expect(g.top).toBeLessThanOrEqual(1);
+    expect(Math.abs(g.width - g.vw)).toBeLessThanOrEqual(1);
+    expect(Math.abs(g.height - g.vh)).toBeLessThanOrEqual(1);
+    expect(g.separators).toBe(0);
+    expect(g.aside).toBe(0);
+    expect(g.overflowX).toBe(false);
+    expect(g.pageOverflow).toBeLessThanOrEqual(0);
+  }
+
+  // Riga lunga: va a capo, senza scorrimento orizzontale tagliato.
+  await content.click();
+  await page.keyboard.insertText('parola '.repeat(80));
+  expect((await geometry()).overflowX).toBe(false);
+
+  // Uscita da tastiera: il pulsante è raggiungibile e porta al layout di prima.
+  await exit().focus();
+  await page.keyboard.press('Enter');
+  await expect(exit()).toHaveAttribute('aria-pressed', 'false');
+  await expect(exit()).toBeFocused();
+  const after = await page.evaluate(() => ({ sidebar: document.querySelector('aside')!.getBoundingClientRect().width, separators: document.querySelectorAll('[role="separator"]').length }));
+  expect(after.sidebar).toBe(before.sidebar);
+  expect(after.separators).toBe(1);
+
+  await content.click();
+  await page.keyboard.press('Control+Shift+F');
+  expect((await geometry()).separators).toBe(0);
+  await page.keyboard.press('Control+Shift+F');
+  await expect(exit()).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('turning it on in the preview view explains where it shows, and the button stays enabled', async ({ app, page }) => {

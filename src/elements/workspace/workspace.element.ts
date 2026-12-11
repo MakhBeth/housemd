@@ -77,6 +77,8 @@ interface Parts {
   /** Nota di Cronologia senza documento: nel DOM solo con una ragione (vuota, il testo arriva dopo `ANNOUNCE_DELAY_MS`). */
   historyNote: HTMLParagraphElement;
   focus: HTMLButtonElement;
+  /** Uscita dalla modalità focus: sta nel layout a tutta finestra al posto della barra. */
+  focusExit: HTMLButtonElement;
   /** Nota «mai disabled»: la modalità focus si accende dove non si vede (Anteprima, AI). */
   focusNote: HTMLParagraphElement;
   /** Annuncio della scorciatoia (il pulsante non ha il focus): visivamente nascosto. */
@@ -426,6 +428,14 @@ export class HmdWorkspace extends HmdElement {
     return this.#sidebarOpen && (!this.#singleFile || this.#shown === 'ai');
   }
 
+  /**
+   * Layout a tutta finestra della modalità focus: solo l'editor (con banner e conflitto), senza sidebar, separatore,
+   * barra, anteprima né cronologia. Dove il focus non si vede (Anteprima, AI) il layout non cambia.
+   */
+  get #focusLayout(): boolean {
+    return this.#focusMode && !!this.#workspace?.getState().doc && (this.#shown === 'editor' || this.#shown === 'split');
+  }
+
   get #settingsOpen(): boolean {
     return this.#route?.getState().view === 'settings';
   }
@@ -487,6 +497,11 @@ export class HmdWorkspace extends HmdElement {
     this.#focusSaid = said && t && !this.#focusNote ? t(on ? 'focus.announce.on' : 'focus.announce.off') : '';
     this.#announceAgain.focusSaid = said;
     this.#loop.update();
+    // Il pulsante che si è premuto sparisce (o compare) con il layout: il focus passa all'editor, e all'uscita al pulsante della barra.
+    if (!said) {
+      if (on) (this.#slots.editorPane?.firstElementChild as HmdEditor | undefined)?.focus();
+      else if (this.#parts?.focus.isConnected) this.#parts.focus.focus();
+    }
   }
 
   #changeMode(next: Mode): void {
@@ -617,6 +632,7 @@ export class HmdWorkspace extends HmdElement {
       exportPdf: el('button', { class: 'iconButton tooltip', on: { click: () => void this.#exportPdf() } }, icon('print')),
       exportNote: el('p', { class: 'note toolbarNote', role: 'status' }),
       focus: el('button', { class: 'iconButton focusToggle tooltip', on: { click: () => this.#setFocus(!this.#focusMode) } }, icon('focus')),
+      focusExit: el('button', { class: 'iconButton focusToggle focusExit', on: { click: () => this.#setFocus(false) } }, icon('focus')),
       focusNote: el('p', { class: 'note toolbarNote', role: 'status' }),
       focusAnnounce: el('p', { class: 'visually-hidden', role: 'status' }),
       saveAll: el('button', { class: 'iconButton tooltip', on: { click: () => void this.#workspace?.saveAll() } }, icon('save')),
@@ -768,7 +784,8 @@ export class HmdWorkspace extends HmdElement {
     const panel = sidePanel(shown);
     const width = shown === 'ai' ? this.#aiWidth : this.#sidebarWidth;
     parts.layout.inert = settingsOpen;
-    const sidebarShown = this.#sidebarShown;
+    const focusLayout = this.#focusLayout;
+    const sidebarShown = this.#sidebarShown && !focusLayout;
     const columns = gridColumns(sidebarShown, width);
     if (parts.layout.style.gridTemplateColumns !== columns) parts.layout.style.gridTemplateColumns = columns;
     const aside = this.#slot('aside', sidebarShown, () => el('aside', { class: 'sidebar' }));
@@ -835,6 +852,9 @@ export class HmdWorkspace extends HmdElement {
     toggleAttr(parts.exportPdf, 'data-tooltip', true, t('toolbar.export'));
     toggleAttr(parts.focus, 'aria-pressed', true, String(this.#focusMode));
     toggleAttr(parts.focus, 'aria-label', true, t('toolbar.focus'));
+    toggleAttr(parts.focusExit, 'aria-pressed', true, 'true');
+    toggleAttr(parts.focusExit, 'aria-label', true, t('toolbar.focus'));
+    toggleAttr(parts.focusExit, 'title', true, t('toolbar.focus'));
     toggleAttr(parts.focus, 'data-tooltip', true, t('toolbar.focus'));
     // Tornando a Editor o Affiancati (o spegnendo) la nota non serve più.
     if (shown === 'editor' || shown === 'split' || !this.#focusMode) this.#focusNote = false;
@@ -872,7 +892,8 @@ export class HmdWorkspace extends HmdElement {
       setText(empty.lastElementChild!, t('file.new'));
     }
     const fileBar = this.#renderFileBar(t);
-    place(parts.main, [parts.toolbar, ...(fileBar ? [fileBar] : []), ...(this.#historyNote ? [parts.historyNote] : []), ...(this.#exportNote ? [parts.exportNote] : []), ...(this.#focusNote ? [parts.focusNote] : []), parts.saveAllBanner, parts.historyBanner, parts.wsBanner, parts.docBanner, ...(conflict ? [conflict] : []), (review ?? panes ?? empty)!]);
+    if (focusLayout) place(parts.main, [parts.focusExit, parts.saveAllBanner, parts.historyBanner, parts.wsBanner, parts.docBanner, ...(conflict ? [conflict] : []), panes!]);
+    else place(parts.main, [parts.toolbar, ...(fileBar ? [fileBar] : []), ...(this.#historyNote ? [parts.historyNote] : []), ...(this.#exportNote ? [parts.exportNote] : []), ...(this.#focusNote ? [parts.focusNote] : []), parts.saveAllBanner, parts.historyBanner, parts.wsBanner, parts.docBanner, ...(conflict ? [conflict] : []), (review ?? panes ?? empty)!]);
 
     // Impostazioni sopra l'area di lavoro, e gli avvisi.
     const settings = this.#slot('settings', settingsOpen, () => this.#createSettings());
@@ -1151,7 +1172,9 @@ export class HmdWorkspace extends HmdElement {
     const t = i18n.t;
     const doc = state.doc!;
     const shown = this.#shown;
-    toggleAttr(panes, 'data-mode', true, panesMode(shown, this.#historyOpen));
+    const focusLayout = this.#focusLayout;
+    const historyOpen = this.#historyOpen && !focusLayout;
+    toggleAttr(panes, 'data-mode', true, focusLayout ? 'editor' : panesMode(shown, this.#historyOpen));
     const editorPane = this.#slot('editorPane', shown !== 'preview', () => el('section', { class: 'pane' }, this.#createEditor()));
     if (editorPane) {
       toggleAttr(editorPane, 'aria-label', true, t('pane.editor'));
@@ -1169,8 +1192,8 @@ export class HmdWorkspace extends HmdElement {
       assign(editor, 'i18n', i18n);
     }
     // La cronologia è per file (la `key` di React): un file nuovo, un pannello nuovo.
-    if (this.#historyOpen && this.#historyPath !== doc.path) delete this.#slots.historyPane;
-    const historyPane = this.#slot('historyPane', this.#historyOpen, () =>
+    if (historyOpen && this.#historyPath !== doc.path) delete this.#slots.historyPane;
+    const historyPane = this.#slot('historyPane', historyOpen, () =>
       el(
         'section',
         { class: 'pane' },
@@ -1194,7 +1217,7 @@ export class HmdWorkspace extends HmdElement {
       assign(history, 'currentText', doc.text);
       assign(history, 'i18n', i18n);
     }
-    const previewPane = this.#slot('previewPane', !this.#historyOpen && shown !== 'editor', () =>
+    const previewPane = this.#slot('previewPane', !historyOpen && !focusLayout && shown !== 'editor', () =>
       el(
         'section',
         { class: 'pane' },

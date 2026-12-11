@@ -159,6 +159,7 @@
     }
 
     .main {
+      position: relative;
       display: flex;
       flex-direction: column;
       min-width: 0;
@@ -224,6 +225,14 @@
     .focusToggle[aria-pressed='true'] {
       background: var(--c-accent);
       color: light-dark(#fff, #042f2e);
+    }
+
+    /* Focus a tutta finestra: il pulsante di uscita galleggia in alto a destra, fuori dalla colonna di testo. */
+    .focusExit {
+      position: absolute;
+      inset-block-start: max(8px, env(safe-area-inset-top));
+      inset-inline-end: max(20px, env(safe-area-inset-right));
+      z-index: 1;
     }
 
     /* Annuncio della scorciatoia: nel DOM per lo screen reader, mai visibile. */
