@@ -32,6 +32,7 @@ test('a labelled group with one button: total characters, characters up to the c
   assert.equal(trigger().textContent, 'Characters: 13Up to cursor: 3');
   assert.equal(trigger().getAttribute('aria-label'), 'Text counter. Total characters: 13, Characters up to cursor: 3');
   assert.equal(trigger().hasAttribute('title'), false);
+  assert.equal(trigger().getAttribute('aria-describedby'), el.querySelector('[popover]')!.id, 'the words are always part of the description');
   assert.equal(el.querySelector('[aria-live], [role="status"]'), null, 'no live region');
 });
 
@@ -42,11 +43,9 @@ test('hover opens the words detail, leaving closes it; the focus stays on the bu
   counter().dispatchEvent(new Event('pointerenter'));
   assert.equal(trigger().getAttribute('aria-expanded'), 'true');
   assert.equal(detail().textContent, 'Total words: 3');
-  assert.equal(trigger().getAttribute('aria-describedby'), detail().id);
   assert.equal(detail().matches(':popover-open'), true);
   counter().dispatchEvent(new Event('pointerleave'));
   assert.equal(detail().matches(':popover-open'), false);
-  assert.equal(trigger().hasAttribute('aria-describedby'), false);
 });
 
 test('focus opens the detail; Escape closes it without moving the focus and is not reopened until focus leaves', () => {
@@ -112,4 +111,12 @@ test('an empty document counts zero; a head past the end is clamped', () => {
 test('with the counter off nothing is shown', () => {
   const { el } = mount('abc', 0, { counter: false });
   assert.equal(el.querySelector<HTMLElement>('[role="group"]')!.hidden, true);
+});
+
+test('Escape closes a hover-opened detail even with the focus elsewhere', () => {
+  const { detail, counter } = mount('one two');
+  counter().dispatchEvent(new Event('pointerenter'));
+  assert.equal(detail().matches(':popover-open'), true);
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(detail().matches(':popover-open'), false);
 });

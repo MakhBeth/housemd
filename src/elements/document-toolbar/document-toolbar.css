@@ -76,10 +76,13 @@
       position-area: block-start span-inline-start;
       position-try-fallbacks: flip-block, flip-inline;
       inset: auto;
-      margin: 0 0 6px;
+      margin: 0;
       max-width: calc(100vw - 16px);
       padding: 8px 12px;
       border: 1px solid var(--c-border);
+      /* Il respiro dal pulsante è un bordo trasparente: il puntatore non lascia mai il gruppo passando al dettaglio. */
+      border-block-end: 7px solid transparent;
+      background-clip: padding-box;
       border-radius: 6px;
       background: var(--c-surface);
       color: var(--c-text);

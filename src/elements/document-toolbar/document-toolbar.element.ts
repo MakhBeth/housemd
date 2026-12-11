@@ -1,6 +1,5 @@
 import { HmdElement } from '../../dom/element';
 import { el, toggleAttr } from '../../dom/el';
-import { icon } from '../../dom/icon';
 import { uid } from '../../dom/uid';
 import { enabledTools, formatCount } from '../../editor/documentTools';
 import { createTextStats } from '../../editor/textStats';
@@ -70,13 +69,14 @@ export class HmdDocumentToolbar extends HmdElement {
       if (event.relatedTarget instanceof Node && counter.contains(event.relatedTarget)) return;
       this.#set({ focus: false, pinned: false, dismissed: false });
     }, { signal });
-    counter.addEventListener('keydown', (event) => {
+    // Su document in cattura: l'Esc chiude il dettaglio anche con il focus nell'editor e il puntatore sul contatore (WCAG 1.4.13).
+    this.ownerDocument.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || !this.#isOpen()) return;
       // Chiude il dettaglio e basta: il focus resta e l'Esc non esce anche da Focus.
       event.preventDefault();
       event.stopPropagation();
       this.#set({ pinned: false, dismissed: true });
-    }, { signal });
+    }, { signal, capture: true });
     this.ownerDocument.addEventListener('pointerdown', (event) => {
       if (!counter.contains(event.target as Node)) this.#set({ pinned: false });
     }, { signal });
@@ -93,6 +93,7 @@ export class HmdDocumentToolbar extends HmdElement {
       'button',
       {
         class: 'trigger',
+        'aria-describedby': detailId,
         type: 'button',
         'aria-expanded': 'false',
         on: {
@@ -106,7 +107,6 @@ export class HmdDocumentToolbar extends HmdElement {
       },
       el('span', { class: 'metric' }, total),
       el('span', { class: 'metric' }, cursor),
-      icon('folderOpen', { size: 12 }),
     );
     // Il popover è manuale: apertura e chiusura le decide l'elemento (hover, focus, clic, Esc).
     const detail = el('div', { class: 'detail', id: detailId, popover: 'manual' }, words);
@@ -161,7 +161,6 @@ export class HmdDocumentToolbar extends HmdElement {
     const open = this.#isOpen();
     toggleAttr(parts.trigger, 'aria-expanded', true, String(open));
     toggleAttr(parts.trigger, 'aria-controls', true, parts.detail.id);
-    toggleAttr(parts.trigger, 'aria-describedby', open, parts.detail.id);
     const shown = parts.detail.matches(':popover-open');
     if (open && !shown) parts.detail.showPopover();
     else if (!open && shown) parts.detail.hidePopover();

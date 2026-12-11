@@ -97,3 +97,16 @@ test('a profile that predates the toolbar finds the counter off; turning it on i
   await page.reload();
   await expect(page.getByRole('group', { name: app.t('documentTools.label' as never) })).toHaveCount(1);
 });
+
+test('the detail stays open while the pointer crosses to it, and Escape from the editor closes it', async ({ app, page }) => {
+  const button = counter(page, app);
+  const words = page.getByText(`${app.t('textStats.totalWords' as never)}: 3`);
+  await button.hover();
+  await expect(words).toBeVisible();
+  const box = (await words.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 10 });
+  await expect(words).toBeVisible();
+  await page.getByRole('textbox', { name: app.t('editor.content') }).focus();
+  await page.keyboard.press('Escape');
+  await expect(words).toBeHidden();
+});
