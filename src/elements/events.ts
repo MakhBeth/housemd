@@ -99,8 +99,8 @@ export interface HmdEvents {
   'hmd-tree-action': CustomEvent<{ action: TreeAction; node: TreeNode | null }>;
   /** Banner: pulsante di azione di una riga (es. «Aggiorna»). */
   'hmd-banner-action': CustomEvent<{ key: string }>;
-  /** Banner: «Chiudi» di una riga. */
-  'hmd-banner-close': CustomEvent<{ key: string }>;
+  /** Banner: «Chiudi» di una riga (`auto`: chiusura temporizzata, senza spostare il focus). */
+  'hmd-banner-close': CustomEvent<{ key: string; auto?: boolean }>;
   /** Workspace: cambiare cartella (pulsante con il nome della cartella nella sidebar; con un file singolo, un altro file). */
   'hmd-workspace-change-folder': CustomEvent<null>;
 }

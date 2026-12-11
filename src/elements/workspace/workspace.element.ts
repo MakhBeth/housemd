@@ -208,10 +208,11 @@ export class HmdWorkspace extends HmdElement {
   #noticeKeyState: unknown[] = [];
 
   /** «Chiudi» di un messaggio: se il focus era sul suo pulsante, che sparisce, passa alla toolbar (mai al body). */
-  #closeBanner(key: string): void {
+  #closeBanner(key: string, auto = false): void {
     const active = document.activeElement;
     const parts = this.#parts;
-    if (active && parts && [parts.docBanner, parts.wsBanner, parts.saveAllBanner, parts.historyBanner, this.#historyPanelBanner, this.#slots.sidebarBanner].some((banner) => banner?.contains(active))) {
+    // La scadenza automatica non è un gesto dell'utente: il focus resta dov'è.
+    if (!auto && active && parts && [parts.docBanner, parts.wsBanner, parts.saveAllBanner, parts.historyBanner, this.#historyPanelBanner, this.#slots.sidebarBanner].some((banner) => banner?.contains(active))) {
       // L'editor se c'è (il documento che ha generato l'avviso), altrimenti la toolbar: mai il body.
       const editor = this.#slots.editorPane?.firstElementChild as HmdEditor | undefined;
       if (editor && this.#workspace?.getState().doc) editor.focus();
@@ -622,10 +623,10 @@ export class HmdWorkspace extends HmdElement {
       download: el('button', { class: 'iconButton tooltip', on: { click: () => void this.#download() } }, icon('download')),
       settings: el('button', { class: 'iconButton tooltip', on: { click: () => this.#openSettings() } }, icon('settings')),
       toolbar: el('header', { class: 'toolbar' }),
-      wsBanner: el('hmd-banner', { class: 'wsBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key) } }),
-      docBanner: el('hmd-banner', { class: 'docBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key) } }),
-      saveAllBanner: el('hmd-banner', { class: 'noteBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key) } }),
-      historyBanner: el('hmd-banner', { class: 'noteBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key) } }),
+      wsBanner: el('hmd-banner', { class: 'wsBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key, event.detail.auto) } }),
+      docBanner: el('hmd-banner', { class: 'docBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key, event.detail.auto) } }),
+      saveAllBanner: el('hmd-banner', { class: 'noteBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key, event.detail.auto) } }),
+      historyBanner: el('hmd-banner', { class: 'noteBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key, event.detail.auto) } }),
       deferredAnnounce: el('p', { class: 'visually-hidden', role: 'status' }),
     };
     const themeSwitcher = el('hmd-theme-switcher');
@@ -946,7 +947,7 @@ export class HmdWorkspace extends HmdElement {
       this.#historyPanelBanner?.remove();
       return;
     }
-    if (!this.#historyPanelBanner) this.#historyPanelBanner = el('hmd-banner', { class: 'noteBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key) } });
+    if (!this.#historyPanelBanner) this.#historyPanelBanner = el('hmd-banner', { class: 'noteBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key, event.detail.auto) } });
     if (this.#historyPanelBanner.parentElement !== pane) pane.prepend(this.#historyPanelBanner);
     const restore = pane.querySelector<HTMLElement>('button.restore') ?? this.#parts?.history;
     this.#historyPanelBanner.items = items.map((item) => ({ ...item, describes: restore ?? undefined }));
@@ -1086,7 +1087,7 @@ export class HmdWorkspace extends HmdElement {
     assign(tree, 'openPath', doc?.path ?? null);
     assign(tree, 'drafts', memo.draftSet!);
     assign(tree, 'i18n', i18n);
-    const sidebarBanner = this.#slot('sidebarBanner', true, () => el('hmd-banner', { class: 'noteBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key) } }))!;
+    const sidebarBanner = this.#slot('sidebarBanner', true, () => el('hmd-banner', { class: 'noteBanner', on: { 'hmd-banner-close': (event) => this.#closeBanner(event.detail.key, event.detail.auto) } }))!;
     place(aside, [header, ...(folderNote ? [folderNote] : []), sidebarBanner, search, ...(orphans ? [orphans] : []), tree]);
     delete this.#slots.aiSidebar;
   }
@@ -1256,7 +1257,7 @@ export class HmdWorkspace extends HmdElement {
           }
         },
         'hmd-settings-save-all': () => void this.#workspace?.saveAll('settings'),
-        'hmd-banner-close': (event) => this.#closeBanner(event.detail.key),
+        'hmd-banner-close': (event) => this.#closeBanner(event.detail.key, event.detail.auto),
       },
     });
   }

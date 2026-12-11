@@ -45,7 +45,7 @@ test('status rows live inside the polite container, alert rows beside it, button
   assert.ok(!live.contains(alert), 'no nested live regions');
   assert.equal(alert.textContent, 'Broke');
   assert.equal(live.querySelectorAll('button').length, 0);
-  const close = banner.querySelector('button.close:not([hidden])') as HTMLButtonElement;
+  const close = banner.querySelector('button.close:not([hidden]), .confirm button') as HTMLButtonElement;
   assert.equal(close.textContent, 'Close');
   assert.equal(close.getAttribute('aria-describedby'), live.querySelector('p')!.id);
   banner.items = [{ key: 'b', kind: 'alert', text: 'Broke' }];
@@ -104,7 +104,8 @@ const CONTEXT: NoticeContext = { sidebarOpen: true, dialogOpen: false, silenced:
 const bannerItems = (notices: WorkspaceState['notices'], docPath: string | null) => noticeRoutes(notices, docPath, t, 'en', false, CONTEXT);
 
 for (const code of NOTICE_CODES.filter((c) => NOTICE_CHANNEL[c] !== 'app')) {
-  test(`${code}: ARIA role and text in its banner`, () => {
+  test(`${code}: ARIA role and text in its banner`, (ctx) => {
+    ctx.mock.timers.enable({ apis: ['setTimeout'] });
     const { kind, role, params } = CASES[code];
     const notices = [{ id: 1, kind, code, params, path: NOTICE_CHANNEL[code] === 'document' ? 'a.md' : undefined }] as unknown as WorkspaceState['notices'];
     const banners = bannerItems(notices, 'a.md');
@@ -113,11 +114,12 @@ for (const code of NOTICE_CODES.filter((c) => NOTICE_CHANNEL[c] !== 'app')) {
     const banner = mount();
     banner.items = banners[slots[0]!];
     const expected = translate(EN_MESSAGES, code === 'unreadableFiles' || code === 'saveAllSkipped' ? `notice.${code}.other` : `notice.${code}`, params);
+    ctx.mock.timers.tick(150);
     const node = banner.querySelector(`[role="${role}"] p, p[role="${role}"]`) ?? banner.querySelector(`p[role="${role}"]`);
     assert.ok(node, `a ${role} row`);
     assert.equal(node.textContent, expected);
     assert.ok(expected.length > 0 && !expected.includes('{'), 'every placeholder filled');
-    const closable = banner.querySelector('button.close:not([hidden])');
+    const closable = banner.querySelector('button.close:not([hidden]), .confirm button');
     assert.ok(closable, 'every message can be closed');
   });
 }
@@ -135,4 +137,87 @@ test('a quiet row is visible but outside every live region', () => {
   assert.equal(banner.querySelector('[role="status"]')!.textContent, '');
   assert.equal(banner.querySelector('[role="alert"]'), null);
   assert.equal(banner.querySelector('.quiet')!.textContent, 'Quiet one');
+});
+
+test('a transient confirmation: text and × in one row, one announcement, no focus, auto-close after 5 s, paused while hovered or focused', async (ctx) => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const banner = mount();
+  const closed: string[] = [];
+  banner.addEventListener('hmd-banner-close', (event) => closed.push((event as CustomEvent<{ key: string }>).detail.key));
+  const before = document.activeElement;
+  banner.items = [{ key: 'c', kind: 'status', text: 'Created a.md', closeLabel: 'Close', closeName: 'Close notice: Created a.md', transient: true }];
+  const row = banner.querySelector('.confirm')!;
+  assert.ok(row.querySelector('[role="status"]') && row.querySelector('button'), 'text and button share one container');
+  assert.equal(row.querySelector('button')!.getAttribute('aria-label'), 'Close notice: Created a.md');
+  assert.equal(banner.querySelectorAll('[role="alert"]').length, 0);
+  assert.equal(document.activeElement, before, 'focus is not taken');
+  ctx.mock.timers.tick(150);
+  assert.equal(banner.querySelectorAll('.confirm [role="status"]')[0].textContent, 'Created a.md');
+  assert.equal(banner.querySelectorAll('[role="status"]').length, 2, 'the always-mounted container plus one confirmation');
+  banner.items = [{ key: 'c', kind: 'status', text: 'Created a.md', closeLabel: 'Close', transient: true }];
+  assert.equal(banner.querySelector('.confirm [role="status"]')!.textContent, 'Created a.md', 're-render does not announce again');
+  ctx.mock.timers.tick(4849);
+  assert.deepEqual(closed, []);
+  ctx.mock.timers.tick(1);
+  assert.deepEqual(closed, ['c']);
+
+  closed.length = 0;
+  banner.items = [{ key: 'd', kind: 'status', text: 'Created b.md', closeLabel: 'Close', transient: true }];
+  const second = banner.querySelector('.confirm')!;
+  second.querySelector('button')!.focus();
+  ctx.mock.timers.tick(10000);
+  assert.deepEqual(closed, [], 'focus pauses the auto-close');
+  second.querySelector('button')!.blur();
+  ctx.mock.timers.tick(5000);
+  assert.deepEqual(closed, ['d']);
+});
+
+test('a transient confirmation closes with Esc and with ×', () => {
+  const banner = mount();
+  const closed: string[] = [];
+  banner.addEventListener('hmd-banner-close', (event) => closed.push((event as CustomEvent<{ key: string }>).detail.key));
+  banner.items = [{ key: 'c', kind: 'status', text: 'Created a.md', closeLabel: 'Close', transient: true }];
+  const button = banner.querySelector<HTMLButtonElement>('.confirm button')!;
+  button.focus();
+  button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  button.click();
+  assert.deepEqual(closed, ['c', 'c']);
+});
+
+test('auto-dismiss removes only the confirmation and leaves the focus where it is', (ctx) => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const banner = mount();
+  const other = document.createElement('button');
+  document.body.append(other);
+  const closed: string[] = [];
+  banner.addEventListener('hmd-banner-close', (event) => closed.push((event as CustomEvent<{ key: string }>).detail.key));
+  let fallback = 0;
+  banner.focusFallback = () => (fallback++, null);
+  banner.items = [
+    { key: 'c', kind: 'status', text: 'Created a.md', closeLabel: 'Close', transient: true },
+    { key: 'e', kind: 'alert', text: 'Broke', closeLabel: 'Close' },
+  ];
+  const errorClose = banner.querySelector<HTMLButtonElement>('.row .close:not([hidden])')!;
+  errorClose.focus();
+  ctx.mock.timers.tick(5000);
+  assert.deepEqual(closed, ['c']);
+  assert.equal(fallback, 0, 'no focus fallback on auto-close');
+  assert.equal(document.activeElement, errorClose);
+});
+
+test('a detached banner never closes anything; reattached, the countdown restarts', (ctx) => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const banner = mount();
+  const closed: string[] = [];
+  banner.addEventListener('hmd-banner-close', (event) => closed.push((event as CustomEvent<{ key: string }>).detail.key));
+  banner.items = [{ key: 'c', kind: 'status', text: 'Created a.md', closeLabel: 'Close', transient: true }];
+  ctx.mock.timers.tick(1000);
+  banner.remove();
+  ctx.mock.timers.tick(10000);
+  assert.deepEqual(closed, []);
+  document.body.append(banner);
+  ctx.mock.timers.tick(4999);
+  assert.deepEqual(closed, []);
+  ctx.mock.timers.tick(1);
+  assert.deepEqual(closed, ['c']);
 });
