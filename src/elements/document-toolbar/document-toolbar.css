@@ -93,6 +93,7 @@
     @media (forced-colors: active) {
       .detail {
         border-color: CanvasText;
+        border-block-end-color: transparent;
       }
 
       .trigger:hover,
