@@ -376,5 +376,15 @@
   "ai.context.confirmSummary.one": "{count} file from {folders} will be sent as context.",
   "ai.context.confirmSummary.other": "{count} files from {folders} will be sent as context.",
   "ai.context.confirmDetail": "The content of these files leaves this computer and goes to the provider. Files outside the attached folders are not sent.",
-  "ai.context.confirmSend": "Send files"
+  "ai.context.confirmSend": "Send files",
+  "settings.documentTools": "Toolbar",
+  "documentTools.label": "Document tools",
+  "textStats.name": "Text counter",
+  "textStats.totalCharacters": "Characters",
+  "textStats.cursorCharacters": "Up to cursor",
+  "textStats.totalWords": "Total words",
+  "textStats.totalCharactersLabel": "Total characters",
+  "textStats.cursorCharactersLabel": "Characters up to cursor",
+  "settings.textStatsHint": "Show total characters, characters up to the cursor, and total words.",
+  "textStats.value": "{label}: {value}"
 }

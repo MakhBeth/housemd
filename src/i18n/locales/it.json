@@ -376,5 +376,15 @@
   "ai.context.confirmSummary.one": "{count} file da {folders} verrà inviato come contesto.",
   "ai.context.confirmSummary.other": "{count} file da {folders} verranno inviati come contesto.",
   "ai.context.confirmDetail": "Il contenuto di questi file esce da questo computer e va al provider. I file fuori dalle cartelle allegate non vengono inviati.",
-  "ai.context.confirmSend": "Invia i file"
+  "ai.context.confirmSend": "Invia i file",
+  "settings.documentTools": "Barra strumenti",
+  "documentTools.label": "Strumenti del documento",
+  "textStats.name": "Contatore testo",
+  "textStats.totalCharacters": "Caratteri",
+  "textStats.cursorCharacters": "Fino al cursore",
+  "textStats.totalWords": "Parole totali",
+  "textStats.totalCharactersLabel": "Caratteri totali",
+  "textStats.cursorCharactersLabel": "Caratteri fino al cursore",
+  "settings.textStatsHint": "Mostra caratteri totali, caratteri fino al cursore e parole totali.",
+  "textStats.value": "{label}: {value}"
 }

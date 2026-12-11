@@ -376,5 +376,15 @@
   "ai.context.confirmSummary.one": "{count} bestand uit {folders} wordt als context verzonden.",
   "ai.context.confirmSummary.other": "{count} bestanden uit {folders} worden als context verzonden.",
   "ai.context.confirmDetail": "De inhoud van deze bestanden verlaat deze computer en gaat naar de aanbieder. Bestanden buiten de toegevoegde mappen worden niet verzonden.",
-  "ai.context.confirmSend": "Bestanden sturen"
+  "ai.context.confirmSend": "Bestanden sturen",
+  "settings.documentTools": "Werkbalk",
+  "documentTools.label": "Documenthulpmiddelen",
+  "textStats.name": "Tekstteller",
+  "textStats.totalCharacters": "Tekens",
+  "textStats.cursorCharacters": "Tot de cursor",
+  "textStats.totalWords": "Totaal aantal woorden",
+  "textStats.totalCharactersLabel": "Totaal aantal tekens",
+  "textStats.cursorCharactersLabel": "Tekens tot de cursor",
+  "settings.textStatsHint": "Toont het totale aantal tekens, de tekens tot de cursor en het totale aantal woorden.",
+  "textStats.value": "{label}: {value}"
 }

@@ -11,6 +11,7 @@ import { HmdAiSidebar } from './ai/sidebar.element';
 import { HmdAiSuggestions } from './ai/suggestions.element';
 import { HmdApp } from './app/app.element';
 import { HmdConflictBar } from './conflict-bar/conflict-bar.element';
+import { HmdDocumentToolbar } from './document-toolbar/document-toolbar.element';
 import { HmdEditor } from './editor/editor.element';
 import { HmdFileTree } from './file-tree/file-tree.element';
 import { HmdHistoryPanel } from './history-panel/history-panel.element';
@@ -50,6 +51,7 @@ const ELEMENTS: Definitions = [
   ['hmd-ai-suggestions', HmdAiSuggestions],
   ['hmd-app', HmdApp],
   ['hmd-conflict-bar', HmdConflictBar],
+  ['hmd-document-toolbar', HmdDocumentToolbar],
   ['hmd-editor', HmdEditor],
   ['hmd-file-tree', HmdFileTree],
   ['hmd-frontmatter-card', HmdFrontmatterCard],

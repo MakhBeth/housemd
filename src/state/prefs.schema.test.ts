@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { installMemoryStorage } from '../testing/memoryStorage';
-import { readLastFile, readPref, writeLastFile, writePref } from '../lib/prefs';
+import { migratePrefs, readLastFile, readPref, writeLastFile, writePref } from '../lib/prefs';
 
 const items = installMemoryStorage();
 
@@ -70,4 +70,39 @@ test('focus preferences default to off and paragraph, survive a reload and rejec
   assert.equal(readPref('typewriter'), true);
   items.set('housemd:typewriter', '"on"');
   assert.equal(readPref('typewriter'), false);
+});
+
+test('document toolbar: default on, saved value read back, invalid falls back', () => {
+  items.clear();
+  assert.deepEqual(readPref('documentToolbar'), { tools: { counter: true } });
+  writePref('documentToolbar', { tools: { counter: false } });
+  assert.deepEqual(readPref('documentToolbar'), { tools: { counter: false } });
+  writePref('documentToolbar', { tools: { counter: 'x' } });
+  assert.deepEqual(readPref('documentToolbar'), { tools: { counter: true } });
+});
+
+test('migratePrefs: existing users get the counter off, new users keep the default', () => {
+  items.clear();
+  writePref('mode', 'editor');
+  migratePrefs();
+  assert.deepEqual(readPref('documentToolbar'), { tools: { counter: false } });
+  // seconda esecuzione: non cambia nulla, anche se l'utente la riaccende
+  writePref('documentToolbar', { tools: { counter: true } });
+  migratePrefs();
+  assert.deepEqual(readPref('documentToolbar'), { tools: { counter: true } });
+
+  items.clear();
+  migratePrefs();
+  assert.deepEqual(readPref('documentToolbar'), { tools: { counter: true } });
+  // dopo la prima preferenza salvata non diventa «esistente»
+  writePref('mode', 'editor');
+  migratePrefs();
+  assert.deepEqual(readPref('documentToolbar'), { tools: { counter: true } });
+});
+
+test('migratePrefs: an explicit saved value is kept', () => {
+  items.clear();
+  writePref('documentToolbar', { tools: { counter: true } });
+  migratePrefs();
+  assert.deepEqual(readPref('documentToolbar'), { tools: { counter: true } });
 });

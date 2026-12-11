@@ -19,6 +19,7 @@ import type { HmdSettingsPresets, PresetsController } from './presets.element';
 import type { HmdSettingsProfiles, ProfilesController } from './profiles.element';
 import { SECTION_LABELS, commitDelay, commitWidths, currentSection, sectionId, settingsSections, widthText } from './settingsView';
 import type { HmdSettingsSync, SyncController } from './sync.element';
+import type { DocumentToolbarPref } from '../../state/prefs.schema';
 import './settings.css';
 
 /** Quello che le impostazioni usano del controller AI: quello delle tre sezioni. */
@@ -36,6 +37,11 @@ interface Parts {
   content: HTMLDivElement;
   general: HTMLElement;
   generalTitle: HTMLHeadingElement;
+  tools: HTMLElement;
+  toolsTitle: HTMLHeadingElement;
+  counterToggle: HTMLInputElement;
+  counterText: Text;
+  counterHint: HTMLParagraphElement;
   languageCaption: HTMLSpanElement;
   language: HTMLSelectElement;
   themeLegend: HTMLLegendElement;
@@ -79,6 +85,7 @@ export class HmdSettings extends HmdElement {
   #theme: ThemeStore | null = null;
   #autosave: AutosaveSettings = DEFAULT_AUTOSAVE;
   #textWidth: TextWidth = { editor: null, preview: null };
+  #documentTools: DocumentToolbarPref = { tools: { counter: true } };
   #focus: Writing = { focus: false, unit: 'paragraph', typewriter: false };
   #i18n: I18nStore | null = null;
 
@@ -146,6 +153,12 @@ export class HmdSettings extends HmdElement {
   get writing(): Writing { return this.#focus; }
   set writing(value: Writing) {
     this.#focus = value ?? { focus: false, unit: 'paragraph', typewriter: false };
+    this.#loop.update();
+  }
+  /** Tool della barra di documento accesi, come li conserva l'area di lavoro. */
+  get documentTools(): DocumentToolbarPref { return this.#documentTools; }
+  set documentTools(value: DocumentToolbarPref) {
+    this.#documentTools = value ?? { tools: { counter: true } };
     this.#loop.update();
   }
   get i18n(): I18nStore | null { return this.#i18n; }
@@ -297,6 +310,7 @@ export class HmdSettings extends HmdElement {
     const focus = el('input', { type: 'checkbox', on: { change: () => emit(this, 'hmd-settings-focus', { ...this.#focus, focus: focus.checked }) } });
     const typewriter = el('input', { type: 'checkbox', on: { change: () => emit(this, 'hmd-settings-focus', { ...this.#focus, typewriter: typewriter.checked }) } });
     const option = (r: { input: HTMLInputElement; text: Text }) => el('label', { class: 'option' }, r.input, r.text);
+    const counterToggle = el('input', { type: 'checkbox', 'aria-describedby': 'settings-counter-hint', on: { change: () => emit(this, 'hmd-settings-document-tools', { documentTools: { tools: { ...this.#documentTools.tools, counter: counterToggle.checked } } }) } });
     const delayCaption = el('span');
     const delay = el('input', {
       class: 'input',
@@ -338,6 +352,11 @@ export class HmdSettings extends HmdElement {
       content: el('div', { class: 'content' }),
       general: el('section', { id: sectionId('general'), class: 'section', 'aria-labelledby': `${sectionId('general')}-title` }),
       generalTitle: title('general'),
+      tools: el('section', { id: sectionId('document-tools'), class: 'section', 'aria-labelledby': `${sectionId('document-tools')}-title` }),
+      toolsTitle: title('document-tools'),
+      counterToggle,
+      counterText: document.createTextNode(''),
+      counterHint: el('p', { class: 'hint', id: 'settings-counter-hint' }),
       languageCaption: el('span'),
       language: el(
         'select',
@@ -393,7 +412,8 @@ export class HmdSettings extends HmdElement {
       el('label', { class: 'option' }, parts.typewriter, parts.typewriterText),
       parts.writingHint,
     );
-    parts.content.append(parts.general);
+    parts.tools.append(parts.toolsTitle, el('label', { class: 'option' }, parts.counterToggle, parts.counterText), parts.counterHint);
+    parts.content.append(parts.general, parts.tools);
     parts.nav.append(el('div', { class: 'navHeader' }, parts.close, parts.title));
     parts.view.append(parts.nav, parts.content);
     return parts;
@@ -465,6 +485,10 @@ export class HmdSettings extends HmdElement {
     if (parts.typewriter.checked !== this.#focus.typewriter) parts.typewriter.checked = this.#focus.typewriter;
     setText(parts.writingHint, t('settings.writing.hint'));
     setText(parts.saveAll, t('settings.saveAll'));
+    setText(parts.toolsTitle, t(SECTION_LABELS['document-tools']));
+    setText(parts.counterText, t('textStats.name'));
+    if (parts.counterToggle.checked !== this.#documentTools.tools.counter) parts.counterToggle.checked = this.#documentTools.tools.counter;
+    setText(parts.counterHint, t('settings.textStatsHint'));
     // Sezioni AI: proprietà prima dell'inserimento, solo se cambiano.
     parts.ai.titles.forEach((h2, i) => setText(h2, t(SECTION_LABELS[(['ai-profiles', 'ai-presets', 'ai-sync'] as const)[i]])));
     if (ai) {
@@ -476,7 +500,7 @@ export class HmdSettings extends HmdElement {
       if (parts.sync.binding !== this.#syncBinding) parts.sync.binding = this.#syncBinding;
       if (parts.sync.i18n !== i18n) parts.sync.i18n = i18n;
     }
-    showChildren(parts.content, [parts.general, ...(ai ? [parts.ai.profiles, parts.ai.presets, parts.ai.sync] : [])], [parts.ai.profiles, parts.ai.presets, parts.ai.sync]);
+    showChildren(parts.content, [parts.general, parts.tools, ...(ai ? [parts.ai.profiles, parts.ai.presets, parts.ai.sync] : [])], [parts.ai.profiles, parts.ai.presets, parts.ai.sync]);
     // Entrando (o cambiando sezione dalla rotta) si scorre alla sezione; anche quando compaiono le sezioni AI.
     if (this.#scrolled?.section !== this.#section || this.#scrolled.ai !== ai) {
       this.#scrolled = { section: this.#section, ai };

@@ -376,5 +376,15 @@
   "ai.context.confirmSummary.one": "{count} fichier de {folders} sera envoyé comme contexte.",
   "ai.context.confirmSummary.other": "{count} fichiers de {folders} seront envoyés comme contexte.",
   "ai.context.confirmDetail": "Le contenu de ces fichiers quitte cet ordinateur et va au fournisseur. Les fichiers hors des dossiers joints ne sont pas envoyés.",
-  "ai.context.confirmSend": "Envoyer les fichiers"
+  "ai.context.confirmSend": "Envoyer les fichiers",
+  "settings.documentTools": "Barre d’outils",
+  "documentTools.label": "Outils du document",
+  "textStats.name": "Compteur de texte",
+  "textStats.totalCharacters": "Caractères",
+  "textStats.cursorCharacters": "Jusqu’au curseur",
+  "textStats.totalWords": "Nombre total de mots",
+  "textStats.totalCharactersLabel": "Nombre total de caractères",
+  "textStats.cursorCharactersLabel": "Caractères jusqu’au curseur",
+  "settings.textStatsHint": "Affiche le nombre total de caractères, les caractères jusqu’au curseur et le nombre total de mots.",
+  "textStats.value": "{label}: {value}"
 }

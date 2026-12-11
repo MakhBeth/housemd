@@ -18,6 +18,7 @@ import { isMemoryFile, pendingDownload, type SingleFile } from '../../fs/singleF
 import type { HmdOpenMenu } from '../open-menu/open-menu.element';
 import type { RecentItem } from '../open-menu/openView';
 import { APP_TITLE, pageTitle } from '../../lib/pageTitle';
+import { toolbarVisible } from '../../editor/documentTools';
 import { readLastFile, readPref, readValidPref, writeLastFile, writePref } from '../../lib/prefs';
 import type { SettingsSection } from '../../lib/route';
 import { parseTextWidth, textWidthVars, type TextWidth } from '../../lib/textWidth';
@@ -25,12 +26,14 @@ import type { Locale } from '../../i18n/i18n';
 import type { MessageKey } from '../../i18n/messages';
 import type { I18nStore } from '../../state/i18nStore';
 import type { RouteStore } from '../../state/routeStore';
+import type { DocumentToolbarPref } from '../../state/prefs.schema';
 import type { ThemeStore } from '../../state/themeStore';
 import type { IconName } from '../../ui/icons';
 import { shortcutFor } from '../../ui/shortcuts';
 import { buildTree, type TreeNode } from '../../ui/tree';
 import type { Workspace, WorkspaceState } from '../../workspace/workspace';
 import type { HmdAiReview } from '../ai/review.element';
+import type { HmdDocumentToolbar } from '../document-toolbar/document-toolbar.element';
 import type { HmdAiSidebar } from '../ai/sidebar.element';
 import type { HmdConflictBar } from '../conflict-bar/conflict-bar.element';
 import { showAccessLostDialog } from '../dialogs/accessLostDialog';
@@ -100,6 +103,8 @@ interface Parts {
 
 /** Nodi che compaiono e spariscono con lo stato (come i rami condizionali di WorkspaceView.tsx): ricreati a ogni ricomparsa. */
 interface Slots {
+  /** Barra di documento sotto l'editor: solo con un documento e almeno un tool acceso. */
+  docToolbar: HmdDocumentToolbar;
   aside: HTMLElement;
   resizer: HTMLDivElement;
   aiSidebar: HmdAiSidebar;
@@ -184,6 +189,7 @@ export class HmdWorkspace extends HmdElement {
   #focusMode = false;
   #focusUnit: FocusUnit = 'paragraph';
   #typewriter = false;
+  #docTools: DocumentToolbarPref = { tools: { counter: true } };
   #focusNote = false;
   /** Testo dell'ultimo annuncio della scorciatoia (vuoto dopo un clic sul pulsante). */
   #focusSaid = '';
@@ -335,6 +341,7 @@ export class HmdWorkspace extends HmdElement {
       this.#focusMode = readPref('focusMode');
       this.#focusUnit = readPref('focusUnit');
       this.#typewriter = readPref('typewriter');
+      this.#docTools = readPref('documentToolbar');
       this.#sidebarWidth = clampWidth('sidebar', readPref('sidebarWidth'));
       this.#aiWidth = clampWidth('ai', readPref('aiSidebarWidth'));
       this.#textWidth = readValidPref('textWidth', parseTextWidth);
@@ -749,6 +756,8 @@ export class HmdWorkspace extends HmdElement {
 
   #onSelection(range: TextRange | null): void {
     // Scatta a ogni movimento del cursore: si aggiorna solo se il tratto cambia.
+    const toolbar = this.#slots.docToolbar;
+    if (toolbar) toolbar.head = this.#session.selection?.main.head ?? 0;
     if (sameRange(this.#aiSelection, range)) return;
     this.#aiSelection = range;
     this.#loop.update();
@@ -1177,7 +1186,7 @@ export class HmdWorkspace extends HmdElement {
     const historyOpen = this.#historyOpen && !focusLayout;
     toggleAttr(panes, 'data-focus', focusLayout, '');
     toggleAttr(panes, 'data-mode', true, focusLayout ? 'editor' : panesMode(shown, this.#historyOpen));
-    const editorPane = this.#slot('editorPane', shown !== 'preview', () => el('section', { class: 'pane' }, this.#createEditor()));
+    const editorPane = this.#slot('editorPane', shown !== 'preview', () => el('section', { class: 'pane editorPane' }, this.#createEditor()));
     if (editorPane) {
       toggleAttr(editorPane, 'aria-label', true, t('pane.editor'));
       const editor = editorPane.firstElementChild as HmdEditor;
@@ -1192,7 +1201,15 @@ export class HmdWorkspace extends HmdElement {
       assign(editor, 'getDocs', this.#getDocs);
       assign(editor, 'saveImage', this.#saveImage);
       assign(editor, 'i18n', i18n);
-    }
+      const toolbar = this.#slot('docToolbar', toolbarVisible(true, this.#docTools), () => el('hmd-document-toolbar'));
+      if (toolbar) {
+        assign(toolbar, 'i18n', i18n);
+        assign(toolbar, 'tools', this.#docTools.tools);
+        assign(toolbar, 'text', doc.text);
+        assign(toolbar, 'head', this.#session.selection?.main.head ?? 0);
+        place(editorPane, [editor, toolbar]);
+      } else place(editorPane, [editor]);
+    } else delete this.#slots.docToolbar;
     // La cronologia è per file (la `key` di React): un file nuovo, un pannello nuovo.
     if (historyOpen && this.#historyPath !== doc.path) delete this.#slots.historyPane;
     const historyPane = this.#slot('historyPane', historyOpen, () =>
@@ -1281,6 +1298,11 @@ export class HmdWorkspace extends HmdElement {
             this.#loop.update();
           }
         },
+        'hmd-settings-document-tools': (event) => {
+          this.#docTools = event.detail.documentTools;
+          writePref('documentToolbar', event.detail.documentTools);
+          this.#loop.update();
+        },
         'hmd-settings-save-all': () => void this.#workspace?.saveAll('settings'),
         'hmd-banner-close': (event) => this.#closeBanner(event.detail.key, event.detail.auto),
       },
@@ -1295,6 +1317,7 @@ export class HmdWorkspace extends HmdElement {
     assign(settings, 'theme', this.#theme);
     assign(settings, 'autosave', state.autosave);
     assign(settings, 'textWidth', this.#textWidth);
+    assign(settings, 'documentTools', this.#docTools);
     assign(settings, 'writing', { focus: this.#focusMode, unit: this.#focusUnit, typewriter: this.#typewriter });
     assign(settings, 'i18n', i18n);
   }

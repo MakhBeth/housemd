@@ -223,6 +223,8 @@ export const test = base.extend<{ flags: Partial<HarnessFlags>; appLocale: E2ELo
     await page.addInitScript(harnessScript, { defaults: { ...DEFAULT_FLAGS, ...flags }, key: FLAGS_KEY });
     await page.addInitScript((locale) => {
       if (localStorage.getItem('housemd:locale') === null) localStorage.setItem('housemd:locale', JSON.stringify(locale));
+      // Il profilo di prova è di un utente nuovo (la lingua sopra non lo rende «esistente» per migratePrefs).
+      if (sessionStorage.getItem('e2e-legacy-profile') === null && localStorage.getItem('housemd:prefsVersion') === null) localStorage.setItem('housemd:prefsVersion', '1');
     }, appLocale);
     // Con modifiche non salvate l'app chiede conferma prima di uscire: nei test si accetta sempre.
     page.on('dialog', (dialog) => void (dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss()));
