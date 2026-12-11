@@ -376,16 +376,23 @@ test('the focus button sits between Save all and the theme, toggles aria-pressed
   assert.equal(actions.indexOf(focus), actions.indexOf(button(EN_MESSAGES['toolbar.saveAll'])) + 1);
   assert.equal(focus.getAttribute('aria-pressed'), 'false');
   focus.click();
-  assert.equal(focus.getAttribute('aria-pressed'), 'true');
-  assert.equal(focus.disabled, false);
+  // Il layout a tutta finestra toglie la barra: resta il pulsante di uscita, con lo stesso nome, premuto.
+  assert.equal(el.querySelector('.toolbar'), null);
+  assert.equal(el.querySelector('aside'), null);
+  assert.equal(el.querySelector('[role=separator]'), null);
+  const exit = button(EN_MESSAGES['toolbar.focus']);
+  assert.equal(exit.getAttribute('aria-pressed'), 'true');
+  assert.equal(exit.disabled, false);
   assert.equal(storage.get('housemd:focusMode'), 'true');
   assert.equal(el.querySelector<HTMLElement & { focusMode: boolean }>('hmd-editor')!.focusMode, true);
+  exit.click();
+  assert.ok(el.querySelector('.toolbar'), 'toolbar is back');
+  assert.equal(storage.get('housemd:focusMode'), 'false');
   // In Anteprima il pulsante resta attivo e una nota lo spiega, solo se lo si accende lì.
   button(EN_MESSAGES['mode.preview']).click();
-  assert.equal(el.querySelectorAll('p.toolbarNote[role=status]:not(:empty)').length, 0, 'already on: no note');
-  focus.click();
-  focus.click();
-  assert.equal(focus.getAttribute('aria-pressed'), 'true');
+  button(EN_MESSAGES['toolbar.focus']).click();
+  await waitFor(() => el.querySelector('p.toolbarNote')?.textContent === EN_MESSAGES['toolbar.focus.elsewhere']);
+  assert.equal(button(EN_MESSAGES['toolbar.focus']).getAttribute('aria-pressed'), 'true');
   assert.equal(storage.get('housemd:focusMode'), 'true');
 });
 
