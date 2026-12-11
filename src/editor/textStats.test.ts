@@ -40,6 +40,14 @@ test('charsUpTo: start, end, inside a cluster, surrogate', () => {
   assert.equal(charsUpTo(text, -5), 0);
 });
 
+test('charsUpTo: cut inside a surrogate pair never exceeds the total', () => {
+  for (const cluster of [flag, thumb, family]) {
+    for (let i = 0; i <= cluster.length; i++) assert.equal(charsUpTo(cluster, i) <= countGraphemes(cluster), true, `${cluster} @${i}`);
+  }
+  assert.equal(charsUpTo(flag, 3), 1);
+  assert.equal(charsUpTo(thumb, 3), 1);
+});
+
 test('charsUpTo: head before or after anchor gives the same prefix rule', () => {
   const text = 'uno due tre';
   const [anchor, head] = [8, 3];
@@ -69,6 +77,8 @@ test('fallback without Intl.Segmenter', async () => {
     assert.equal(m.countGraphemes(thumb), 1);
     assert.equal(m.countWords("l'albero è alto 3.14"), 4);
     assert.equal(m.charsUpTo(`a${family}b`, 4), 2);
+    assert.equal(m.charsUpTo(flag, 3), 1);
+    assert.equal(m.charsUpTo(thumb, 3), 1);
   } finally {
     (Intl as any).Segmenter = original;
   }

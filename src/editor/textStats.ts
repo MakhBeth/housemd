@@ -92,7 +92,10 @@ export function countWords(text: string, locale = 'en'): number {
  * coerente col totale (a fine testo il risultato è `countGraphemes(text)`).
  */
 export function charsUpTo(text: string, head: number, locale = 'en'): number {
-  return countGraphemes(text.slice(0, Math.max(0, Math.min(head, text.length))), locale);
+  let end = Math.max(0, Math.min(head, text.length));
+  // un taglio in mezzo a una coppia surrogata lascerebbe un surrogato isolato (contato a parte): si include il code point intero
+  if (end > 0 && end < text.length && /[\ud800-\udbff]/.test(text[end - 1]) && /[\udc00-\udfff]/.test(text[end])) end++;
+  return countGraphemes(text.slice(0, end), locale);
 }
 
 export interface TextStats {
