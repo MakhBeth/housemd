@@ -1175,6 +1175,7 @@ export class HmdWorkspace extends HmdElement {
     const shown = this.#shown;
     const focusLayout = this.#focusLayout;
     const historyOpen = this.#historyOpen && !focusLayout;
+    toggleAttr(panes, 'data-focus', focusLayout, '');
     toggleAttr(panes, 'data-mode', true, focusLayout ? 'editor' : panesMode(shown, this.#historyOpen));
     const editorPane = this.#slot('editorPane', shown !== 'preview', () => el('section', { class: 'pane' }, this.#createEditor()));
     if (editorPane) {

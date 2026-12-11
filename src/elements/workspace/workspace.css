@@ -279,6 +279,11 @@
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
 
+    /* Focus: ingombro del pulsante di uscita (20px dal bordo + 30px + respiro), riservato dentro l'editor. */
+    .panes[data-focus] {
+      --editor-end-gutter: 64px;
+    }
+
     .pane {
       min-height: 0;
       min-width: 0;

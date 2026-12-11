@@ -180,3 +180,28 @@ test('the shortcut from the sidebar or the exit button never leaves the focus on
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(toggle).toBeFocused();
 });
+
+test('the exit button never covers the text, also while scrolling a long wrapped line', async ({ app, page }) => {
+  await app.openFile('long.md');
+  const content = page.getByRole('textbox', { name: app.t('editor.content') });
+  await content.click();
+  await page.keyboard.insertText('parola '.repeat(1000));
+  await page.getByRole('button', { name: app.t('toolbar.focus') }).click();
+  const covered = () =>
+    page.evaluate(() => {
+      const button = document.querySelector('.focusExit')!.getBoundingClientRect();
+      let hits = 0;
+      for (const line of document.querySelectorAll('.cm-line')) {
+        const range = document.createRange();
+        range.selectNodeContents(line);
+        for (const r of range.getClientRects()) {
+          if (r.width > 0 && r.left < button.right && r.right > button.left && r.top < button.bottom && r.bottom > button.top) hits++;
+        }
+      }
+      return hits;
+    });
+  for (const top of [0, 37, 120, 400, 900]) {
+    await page.evaluate((y) => void (document.querySelector('.cm-scroller')!.scrollTop = y), top);
+    expect(await covered()).toBe(0);
+  }
+});
