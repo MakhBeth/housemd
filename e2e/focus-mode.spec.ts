@@ -161,3 +161,22 @@ test('in focus mode the active line has no tint under the dimmed text', async ({
   });
   expect(bg).toBe('rgba(0, 0, 0, 0)');
 });
+
+test('the shortcut from the sidebar or the exit button never leaves the focus on the body; Esc on the exit button leaves focus mode', async ({ app, page }) => {
+  const toggle = page.getByRole('button', { name: app.t('toolbar.focus') });
+  const content = page.getByRole('textbox', { name: app.t('editor.content') });
+  await toggle.focus();
+  await page.keyboard.press('Control+Shift+F');
+  await expect(content).toBeFocused();
+  await toggle.focus();
+  await page.keyboard.press('Control+Shift+F');
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await app.tree().locator('[tabindex="0"]').first().focus();
+  await page.keyboard.press('Control+Shift+F');
+  await expect(content).toBeFocused();
+  await toggle.focus();
+  await page.keyboard.press('Escape');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle).toBeFocused();
+});

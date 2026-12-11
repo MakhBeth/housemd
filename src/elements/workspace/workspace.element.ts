@@ -497,8 +497,9 @@ export class HmdWorkspace extends HmdElement {
     this.#focusSaid = said && t && !this.#focusNote ? t(on ? 'focus.announce.on' : 'focus.announce.off') : '';
     this.#announceAgain.focusSaid = said;
     this.#loop.update();
-    // Il pulsante che si è premuto sparisce (o compare) con il layout: il focus passa all'editor, e all'uscita al pulsante della barra.
-    if (!said) {
+    // Se l'elemento col focus è uscito dal DOM con il layout (anche con la scorciatoia): all'ingresso va all'editor, all'uscita al pulsante della barra.
+    const active = document.activeElement;
+    if (!active || active === document.body || !this.contains(active)) {
       if (on) (this.#slots.editorPane?.firstElementChild as HmdEditor | undefined)?.focus();
       else if (this.#parts?.focus.isConnected) this.#parts.focus.focus();
     }
@@ -632,7 +633,7 @@ export class HmdWorkspace extends HmdElement {
       exportPdf: el('button', { class: 'iconButton tooltip', on: { click: () => void this.#exportPdf() } }, icon('print')),
       exportNote: el('p', { class: 'note toolbarNote', role: 'status' }),
       focus: el('button', { class: 'iconButton focusToggle tooltip', on: { click: () => this.#setFocus(!this.#focusMode) } }, icon('focus')),
-      focusExit: el('button', { class: 'iconButton focusToggle focusExit', on: { click: () => this.#setFocus(false) } }, icon('focus')),
+      focusExit: el('button', { class: 'iconButton focusToggle focusExit', on: { click: () => this.#setFocus(false), keydown: (event) => event.key === 'Escape' && this.#setFocus(false) } }, icon('focus')),
       focusNote: el('p', { class: 'note toolbarNote', role: 'status' }),
       focusAnnounce: el('p', { class: 'visually-hidden', role: 'status' }),
       saveAll: el('button', { class: 'iconButton tooltip', on: { click: () => void this.#workspace?.saveAll() } }, icon('save')),
