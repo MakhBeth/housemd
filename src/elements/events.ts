@@ -1,3 +1,4 @@
+import type { Attachment } from '../ai/contextRefs';
 import type { ChangeDesc } from '@codemirror/state';
 
 import type { AcceptBlocker } from '../ai/aiController';
@@ -22,7 +23,7 @@ export interface HmdEvents {
   /** Diff della revisione AI: «← accetta» o «→ rifiuta» di un blocco attivato quando non può, con la ragione (per la nota della barra). */
   'hmd-ai-block-blocked': CustomEvent<{ action: ControlAction; reason: AcceptBlocker }>;
   /** Composer AI: il testo scritto nella casella è cambiato (anche svuotata dopo l'invio), per conservarlo fuori. */
-  'hmd-ai-draft': CustomEvent<{ text: string }>;
+  'hmd-ai-draft': CustomEvent<{ text: string; attachments: Attachment[] }>;
   /** Chip del modello: aprire le impostazioni dei profili («Gestisci profili…», o il chip senza profili). */
   'hmd-ai-manage': CustomEvent<null>;
   /** Selettore del modello: modello scelto dall'elenco o scritto in «Altro…», con il suo contesto se noto. */
@@ -82,17 +83,25 @@ export interface HmdEvents {
   'hmd-settings-section': CustomEvent<{ section: SettingsSection }>;
   /** Impostazioni: larghezze del testo confermate (da salvare e applicare). */
   'hmd-settings-text-width': CustomEvent<{ textWidth: TextWidth }>;
+  /** Menu «Apri» (e schermata iniziale): una cartella, un file o una voce dei recenti (per chiave). */
+  'hmd-open-choose': CustomEvent<{ action: 'folder' | 'file' } | { action: 'recent'; key: string }>;
+  /** File singolo: aprire la cartella che lo contiene (il selettore parte da lì). */
+  'hmd-open-file-folder': CustomEvent<null>;
   /** Schermata iniziale: scegliere una cartella (anche «Apri un'altra cartella»). */
   'hmd-start-pick': CustomEvent<null>;
+  /** Schermata iniziale: aprire un file singolo (anche senza accesso alle cartelle). */
+  'hmd-start-pick-file': CustomEvent<null>;
+  /** Schermata iniziale: riprendere la copia non scaricata di un file singolo. */
+  'hmd-start-recover': CustomEvent<null>;
   /** Schermata iniziale: riprendere l'accesso alla cartella ricordata. */
   'hmd-start-resume': CustomEvent<null>;
   /** Albero dei file: voce del menu ⋯ scelta (`node`: la riga del menu; null solo prima di aprirlo). */
   'hmd-tree-action': CustomEvent<{ action: TreeAction; node: TreeNode | null }>;
   /** Banner: pulsante di azione di una riga (es. «Aggiorna»). */
   'hmd-banner-action': CustomEvent<{ key: string }>;
-  /** Banner: «Chiudi» di una riga. */
+  /** Banner: «Chiudi» di una riga (`auto`: chiusura temporizzata, senza spostare il focus). */
   'hmd-banner-close': CustomEvent<{ key: string; auto?: boolean }>;
-  /** Workspace: cambiare cartella (pulsante con il nome della cartella nella sidebar). */
+  /** Workspace: cambiare cartella (pulsante con il nome della cartella nella sidebar; con un file singolo, un altro file). */
   'hmd-workspace-change-folder': CustomEvent<null>;
 }
 
