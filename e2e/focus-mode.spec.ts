@@ -67,6 +67,7 @@ test('focus fills the whole viewport: no pane separators, no reserved sidebar or
         height: editor.height,
         vw: innerWidth,
         vh: innerHeight,
+        bar: document.querySelector('hmd-document-toolbar')?.getBoundingClientRect().height ?? 0,
         overflowX: scroller.scrollWidth > scroller.clientWidth,
         separators: document.querySelectorAll('[role="separator"]').length,
         aside: document.querySelectorAll('aside, hmd-preview, hmd-file-tree, hmd-history-panel').length,
@@ -80,7 +81,8 @@ test('focus fills the whole viewport: no pane separators, no reserved sidebar or
     expect(g.left).toBeLessThanOrEqual(1);
     expect(g.top).toBeLessThanOrEqual(1);
     expect(Math.abs(g.width - g.vw)).toBeLessThanOrEqual(1);
-    expect(Math.abs(g.height - g.vh)).toBeLessThanOrEqual(1);
+    // La barra di documento sta sotto l'editor: editor e barra insieme riempiono l'altezza.
+    expect(Math.abs(g.height + g.bar - g.vh)).toBeLessThanOrEqual(1);
     expect(g.separators).toBe(0);
     expect(g.aside).toBe(0);
     expect(g.overflowX).toBe(false);
