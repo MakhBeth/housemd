@@ -376,5 +376,15 @@
   "ai.context.confirmSummary.one": "{folders} の {count} ファイルをコンテキストとして送信します。",
   "ai.context.confirmSummary.other": "{folders} の {count} ファイルをコンテキストとして送信します。",
   "ai.context.confirmDetail": "これらのファイルの内容はこのコンピューターから外部のプロバイダーへ送られます。添付したフォルダー以外のファイルは送信されません。",
-  "ai.context.confirmSend": "ファイルを送信"
+  "ai.context.confirmSend": "ファイルを送信",
+  "settings.documentTools": "ツールバー",
+  "documentTools.label": "ドキュメントツール",
+  "textStats.name": "テキストカウンター",
+  "textStats.totalCharacters": "文字数",
+  "textStats.cursorCharacters": "カーソルまで",
+  "textStats.totalWords": "総単語数",
+  "textStats.totalCharactersLabel": "総文字数",
+  "textStats.cursorCharactersLabel": "カーソルまでの文字数",
+  "settings.textStatsHint": "総文字数、カーソルまでの文字数、総単語数を表示します。",
+  "textStats.value": "{label}：{value}"
 }

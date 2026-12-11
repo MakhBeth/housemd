@@ -7,6 +7,7 @@ import type { TextRange } from '../ai/selectionChip';
 import type { CheckWarning, GenParams, ModelProfile } from '../ai/types';
 import type { SettingsSection } from '../lib/route';
 import type { TextWidth } from '../lib/textWidth';
+import type { DocumentToolbarPref } from '../state/prefs.schema';
 import type { TreeNode } from '../ui/tree';
 import type { AutosaveSettings } from '../workspace/autosave';
 import type { ControlAction } from './ai/diffLogic';
@@ -73,6 +74,8 @@ export interface HmdEvents {
   'hmd-settings-autosave': CustomEvent<{ autosave: AutosaveSettings }>;
   /** Impostazioni: modalità focus, sua unità o typewriter cambiati (da salvare e applicare). */
   'hmd-settings-focus': CustomEvent<{ focus: boolean; unit: FocusUnit; typewriter: boolean }>;
+  /** Impostazioni: un tool della barra di documento acceso o spento (da salvare e applicare). */
+  'hmd-settings-document-tools': CustomEvent<{ documentTools: DocumentToolbarPref }>;
   /** Impostazioni: chiuse (con la conferma, se c'erano modifiche aperte). */
   'hmd-settings-close': CustomEvent<null>;
   /** Sezione di profili o preset: la bozza aperta è diventata (o non è più) da salvare. */

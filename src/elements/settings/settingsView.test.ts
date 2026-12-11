@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { commitDelay, commitWidths, currentSection, sectionId, sectionOf, settingsSections, widthText } from './settingsView';
 
 test('without the AI controller only the general section is shown, with it all four in order', () => {
-  assert.deepEqual(settingsSections(false), ['general']);
-  assert.deepEqual(settingsSections(true), ['general', 'ai-profiles', 'ai-presets', 'ai-sync']);
+  assert.deepEqual(settingsSections(false), ['general', 'document-tools']);
+  assert.deepEqual(settingsSections(true), ['general', 'document-tools', 'ai-profiles', 'ai-presets', 'ai-sync']);
 });
 
 test('section ids go both ways; an unknown or hidden section is null', () => {

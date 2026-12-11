@@ -1,0 +1,112 @@
+@layer components {
+  @scope (hmd-document-toolbar) {
+    :scope {
+      display: block;
+      flex: none;
+      min-width: 0;
+      background: var(--c-surface);
+      color: var(--c-text);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    /* Un gruppo per tutti i tool; il contatore sta alla fine della riga. */
+    .tools {
+      display: flex;
+      justify-content: flex-end;
+      padding: 6px 12px;
+      min-width: 0;
+    }
+
+    .tools[hidden] {
+      display: none;
+    }
+
+    .counter {
+      max-width: 100%;
+      min-width: 0;
+    }
+
+    .trigger {
+      anchor-name: --doc-counter;
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0 12px;
+      max-width: 100%;
+      min-height: 32px;
+      padding: 6px 8px;
+      border: none;
+      border-radius: 6px;
+      background: none;
+      color: inherit;
+      font: inherit;
+      font-variant-numeric: tabular-nums;
+      text-align: end;
+      cursor: pointer;
+    }
+
+    .trigger:hover,
+    .trigger[aria-expanded='true'] {
+      background: var(--c-accent-soft);
+    }
+
+    /* Un valore a 15 cifre su un pannello stretto va a capo, senza puntini né scroll orizzontale. */
+    .metric {
+      overflow-wrap: anywhere;
+    }
+
+    .trigger .icon {
+      flex: none;
+      width: 12px;
+      height: 12px;
+    }
+
+    @media (pointer: coarse) {
+      .trigger {
+        min-height: 44px;
+      }
+    }
+
+    /* Nel top layer: esce dal clipping del pannello; sopra il pulsante, allineato al suo bordo finale. */
+    .detail {
+      position-anchor: --doc-counter;
+      position-area: block-start span-inline-start;
+      position-try-fallbacks: flip-block, flip-inline;
+      inset: auto;
+      margin: 0 0 6px;
+      max-width: calc(100vw - 16px);
+      padding: 8px 12px;
+      border: 1px solid var(--c-border);
+      border-radius: 6px;
+      background: var(--c-surface);
+      color: var(--c-text);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+
+    @media (forced-colors: active) {
+      .detail {
+        border-color: CanvasText;
+      }
+
+      .trigger:hover,
+      .trigger[aria-expanded='true'] {
+        forced-color-adjust: none;
+        background: Highlight;
+        color: HighlightText;
+      }
+
+      .trigger:hover .icon,
+      .trigger[aria-expanded='true'] .icon {
+        background-color: HighlightText;
+      }
+
+      .trigger:focus-visible {
+        box-shadow: none;
+      }
+    }
+  }
+}

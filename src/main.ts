@@ -11,7 +11,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { el } from './dom/el';
 import { detectLocale, parseLocale } from './i18n/i18n';
 import { loadMessages } from './i18n/messages';
-import { readValidPref, writePref } from './lib/prefs';
+import { migratePrefs, readValidPref, writePref } from './lib/prefs';
 import { registerUpdates } from './pwa/registerUpdates';
 import { updateHost } from './pwa/updateHost';
 import { createI18nStore } from './state/i18nStore';
@@ -19,6 +19,7 @@ import { browserRouteWindow, createRouteStore } from './state/routeStore';
 import { browserThemeStore } from './theme/browserTheme';
 import { installFocusSource } from './ui/focusSource';
 
+migratePrefs();
 const updates = registerUpdates(registerSW, updateHost);
 installFocusSource(document);
 

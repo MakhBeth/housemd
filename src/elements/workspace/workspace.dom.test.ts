@@ -709,3 +709,23 @@ test('a real single file: the bar offers Open this file\'s folder, which asks hm
   open.click();
   assert.equal(asked, 1);
 });
+
+test('[LAB-454] the document toolbar sits under the editor only, follows the cursor and the text, and goes with the preference', async () => {
+  const { el, workspace, button } = await mount({ files: { 'a.md': 'Hello world', 'b.md': '' } });
+  assert.equal(el.querySelector('hmd-document-toolbar'), null, 'no document: no bar');
+  await workspace.openFile('a.md');
+  const pane = el.querySelector('.panes > .editorPane')!;
+  assert.deepEqual([...pane.children].map((c) => c.localName), ['hmd-editor', 'hmd-document-toolbar']);
+  assert.equal(el.querySelectorAll('hmd-document-toolbar').length, 1, 'never under the preview');
+  const trigger = () => el.querySelector<HTMLButtonElement>('hmd-document-toolbar button')!;
+  await waitFor(() => trigger().textContent === 'Characters: 11Up to cursor: 0');
+  workspace.edit('Hello world!!');
+  await waitFor(() => trigger().textContent === 'Characters: 13Up to cursor: 0');
+  button(EN_MESSAGES['mode.preview']).click();
+  assert.equal(el.querySelector('hmd-document-toolbar'), null, 'preview only: no bar');
+  button(EN_MESSAGES['mode.split']).click();
+  button(EN_MESSAGES['toolbar.settings']).click();
+  el.querySelector('hmd-settings')!.dispatchEvent(new CustomEvent('hmd-settings-document-tools', { bubbles: true, detail: { documentTools: { tools: { counter: false } } } }));
+  assert.equal(storage.get('housemd:documentToolbar'), '{"tools":{"counter":false}}');
+  assert.equal(el.querySelector('hmd-document-toolbar'), null, 'tool off: no bar and no empty space');
+});

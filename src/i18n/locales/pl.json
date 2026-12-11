@@ -376,5 +376,15 @@
   "ai.context.confirmSummary.one": "{count} plik z {folders} zostanie wysłany jako kontekst.",
   "ai.context.confirmSummary.other": "{count} plików z {folders} zostanie wysłanych jako kontekst.",
   "ai.context.confirmDetail": "Zawartość tych plików opuszcza ten komputer i trafia do dostawcy. Pliki spoza dołączonych folderów nie są wysyłane.",
-  "ai.context.confirmSend": "Wyślij pliki"
+  "ai.context.confirmSend": "Wyślij pliki",
+  "settings.documentTools": "Pasek narzędzi",
+  "documentTools.label": "Narzędzia dokumentu",
+  "textStats.name": "Licznik tekstu",
+  "textStats.totalCharacters": "Znaki",
+  "textStats.cursorCharacters": "Do kursora",
+  "textStats.totalWords": "Łączna liczba słów",
+  "textStats.totalCharactersLabel": "Łączna liczba znaków",
+  "textStats.cursorCharactersLabel": "Znaki do kursora",
+  "settings.textStatsHint": "Pokazuje łączną liczbę znaków, znaki do kursora i łączną liczbę słów.",
+  "textStats.value": "{label}: {value}"
 }
