@@ -1201,7 +1201,7 @@ export class HmdWorkspace extends HmdElement {
       assign(editor, 'getDocs', this.#getDocs);
       assign(editor, 'saveImage', this.#saveImage);
       assign(editor, 'i18n', i18n);
-      const toolbar = this.#slot('docToolbar', toolbarVisible(true, this.#docTools), () => el('hmd-document-toolbar'));
+      const toolbar = this.#slot('docToolbar', toolbarVisible(true, this.#focusLayout, this.#docTools), () => el('hmd-document-toolbar'));
       if (toolbar) {
         assign(toolbar, 'i18n', i18n);
         assign(toolbar, 'tools', this.#docTools.tools);

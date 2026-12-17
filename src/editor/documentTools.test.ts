@@ -9,10 +9,11 @@ test('enabledTools follows the saved flags', () => {
   assert.deepEqual(DOCUMENT_TOOLS.map((tool) => tool.id), ['counter']);
 });
 
-test('the toolbar needs a document and an enabled tool', () => {
-  assert.equal(toolbarVisible(true, { tools: { counter: true } }), true);
-  assert.equal(toolbarVisible(false, { tools: { counter: true } }), false);
-  assert.equal(toolbarVisible(true, { tools: { counter: false } }), false);
+test('the toolbar needs a document and an enabled tool, and is never shown in Focus', () => {
+  assert.equal(toolbarVisible(true, false, { tools: { counter: true } }), true);
+  assert.equal(toolbarVisible(false, false, { tools: { counter: true } }), false);
+  assert.equal(toolbarVisible(true, false, { tools: { counter: false } }), false);
+  assert.equal(toolbarVisible(true, true, { tools: { counter: true } }), false, 'Focus hides it like the main toolbar');
 });
 
 test('formatCount uses the locale separators and never abbreviates', () => {

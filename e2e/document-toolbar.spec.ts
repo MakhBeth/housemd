@@ -57,14 +57,13 @@ test('turning the tool off in Settings removes the bar and keeps the choice afte
   await expect(page.getByRole('group', { name: app.t('documentTools.label' as never) })).toHaveCount(0);
 });
 
-test('in Focus mode the bar stays under the text without scrollbars of its own', async ({ app, page }) => {
+test('Focus hides the bar like the main toolbar; leaving Focus brings it back', async ({ app, page }) => {
+  const bar = page.getByRole('group', { name: app.t('documentTools.label' as never) });
+  await expect(bar).toHaveCount(1);
   await page.getByRole('button', { name: app.t('toolbar.focus') }).click();
-  const button = counter(page, app);
-  await expect(button).toBeVisible();
-  const box = await button.boundingBox();
-  const viewport = page.viewportSize()!;
-  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect(bar).toHaveCount(0);
+  await page.keyboard.press('Control+Shift+F');
+  await expect(bar).toHaveCount(1);
 });
 
 test('a narrow viewport keeps the counter inside the panel with no horizontal overflow', async ({ app, page }) => {

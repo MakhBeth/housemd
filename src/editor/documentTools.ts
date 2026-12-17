@@ -18,9 +18,12 @@ export function enabledTools(pref: DocumentToolbarPref): DocumentToolId[] {
   return DOCUMENT_TOOLS.filter((tool) => pref.tools[tool.id]).map((tool) => tool.id);
 }
 
-/** La barra c'è solo con un documento aperto e almeno un tool acceso: altrimenti nessuno spazio riservato. */
-export function toolbarVisible(hasDoc: boolean, pref: DocumentToolbarPref): boolean {
-  return hasDoc && enabledTools(pref).length > 0;
+/**
+ * La barra c'è solo con un documento aperto e almeno un tool acceso, e mai nel layout di Focus (che toglie anche la
+ * barra principale): altrimenti nessuno spazio riservato.
+ */
+export function toolbarVisible(hasDoc: boolean, focusLayout: boolean, pref: DocumentToolbarPref): boolean {
+  return hasDoc && !focusLayout && enabledTools(pref).length > 0;
 }
 
 const formatters = new Map<string, Intl.NumberFormat>();

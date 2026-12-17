@@ -67,7 +67,6 @@ test('focus fills the whole viewport: no pane separators, no reserved sidebar or
         height: editor.height,
         vw: innerWidth,
         vh: innerHeight,
-        bar: document.querySelector('hmd-document-toolbar')?.getBoundingClientRect().height ?? 0,
         overflowX: scroller.scrollWidth > scroller.clientWidth,
         separators: document.querySelectorAll('[role="separator"]').length,
         aside: document.querySelectorAll('aside, hmd-preview, hmd-file-tree, hmd-history-panel').length,
@@ -81,8 +80,7 @@ test('focus fills the whole viewport: no pane separators, no reserved sidebar or
     expect(g.left).toBeLessThanOrEqual(1);
     expect(g.top).toBeLessThanOrEqual(1);
     expect(Math.abs(g.width - g.vw)).toBeLessThanOrEqual(1);
-    // La barra di documento sta sotto l'editor: editor e barra insieme riempiono l'altezza.
-    expect(Math.abs(g.height + g.bar - g.vh)).toBeLessThanOrEqual(1);
+    expect(Math.abs(g.height - g.vh)).toBeLessThanOrEqual(1);
     expect(g.separators).toBe(0);
     expect(g.aside).toBe(0);
     expect(g.overflowX).toBe(false);
@@ -142,15 +140,15 @@ test('focus mode always centers the cursor line, even with the typewriter settin
   await content.click();
   await page.keyboard.press('Control+Home');
   for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowDown');
-  let { delta, line } = await offset();
+  const { delta, line } = await offset();
   expect(Math.abs(delta)).toBeGreaterThan(line);
 
   await page.getByRole('button', { name: app.t('toolbar.focus') }).click();
   await content.click();
   await page.keyboard.press('Control+Home');
   for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowDown');
-  ({ delta, line } = await offset());
-  expect(Math.abs(delta)).toBeLessThanOrEqual(line / 2 + 1);
+  // CodeMirror scorre nella fase di misura del fotogramma dopo il tasto: si aspetta il centraggio, non lo si legge subito.
+  await expect.poll(async () => Math.abs((await offset()).delta)).toBeLessThanOrEqual(line / 2 + 1);
 });
 
 test('in focus mode the active line has no tint under the dimmed text', async ({ app, page }) => {
