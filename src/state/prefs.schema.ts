@@ -16,7 +16,11 @@ export const PREFS = {
   focusUnit: { schema: z.enum(['paragraph', 'sentence'] as const), fallback: 'paragraph' as 'paragraph' | 'sentence' },
   typewriter: { schema: z.boolean(), fallback: false },
   aiProfile: { schema: z.string(), fallback: '' },
+  documentToolbar: { schema: z.object({ tools: z.object({ counter: z.boolean() }) }), fallback: { tools: { counter: true } } as DocumentToolbarPref },
 } as const;
+
+/** Barra strumenti di documento: un booleano per tool (registro in `src/editor/documentTools.ts`). */
+export type DocumentToolbarPref = { tools: { counter: boolean } };
 
 export type PrefKey = keyof typeof PREFS;
 export type PrefValue<K extends PrefKey> = z.output<(typeof PREFS)[K]['schema']>;

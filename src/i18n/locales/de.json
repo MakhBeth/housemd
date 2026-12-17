@@ -376,5 +376,15 @@
   "ai.context.confirmSummary.one": "{count} Datei aus {folders} wird als Kontext gesendet.",
   "ai.context.confirmSummary.other": "{count} Dateien aus {folders} werden als Kontext gesendet.",
   "ai.context.confirmDetail": "Der Inhalt dieser Dateien verlässt diesen Computer und geht an den Anbieter. Dateien außerhalb der angehängten Ordner werden nicht gesendet.",
-  "ai.context.confirmSend": "Dateien senden"
+  "ai.context.confirmSend": "Dateien senden",
+  "settings.documentTools": "Werkzeugleiste",
+  "documentTools.label": "Dokumentwerkzeuge",
+  "textStats.name": "Textzähler",
+  "textStats.totalCharacters": "Zeichen",
+  "textStats.cursorCharacters": "Bis zum Cursor",
+  "textStats.totalWords": "Wörter insgesamt",
+  "textStats.totalCharactersLabel": "Zeichen insgesamt",
+  "textStats.cursorCharactersLabel": "Zeichen bis zum Cursor",
+  "settings.textStatsHint": "Zeigt die Gesamtzahl der Zeichen, die Zeichen bis zum Cursor und die Gesamtzahl der Wörter an.",
+  "textStats.value": "{label}: {value}"
 }

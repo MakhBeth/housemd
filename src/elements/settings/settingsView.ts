@@ -6,6 +6,7 @@ import { clampDelay, type AutosaveSettings } from '../../workspace/autosave';
 /** Etichetta di ogni sezione: voce dell'indice e titolo `h2`. */
 export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
   general: 'settings.general',
+  'document-tools': 'settings.documentTools',
   'ai-profiles': 'settings.aiProfiles',
   'ai-presets': 'settings.aiPresets',
   'ai-sync': 'settings.aiSync',
@@ -13,7 +14,7 @@ export const SECTION_LABELS: Record<SettingsSection, MessageKey> = {
 
 /** Sezioni mostrate: quelle AI solo con il controller pronto (come SettingsView.tsx). */
 export function settingsSections(hasAi: boolean): SettingsSection[] {
-  return hasAi ? ['general', 'ai-profiles', 'ai-presets', 'ai-sync'] : ['general'];
+  return hasAi ? ['general', 'document-tools', 'ai-profiles', 'ai-presets', 'ai-sync'] : ['general', 'document-tools'];
 }
 
 /** Id del `section` di una sezione, bersaglio dello scorrimento e dell'IntersectionObserver. */

@@ -6,6 +6,10 @@ export function installMemoryStorage(): Map<string, string> {
     setItem: (key: string, value: string) => void items.set(key, String(value)),
     removeItem: (key: string) => void items.delete(key),
     clear: () => items.clear(),
+    get length() {
+      return items.size;
+    },
+    key: (index: number) => [...items.keys()][index] ?? null,
   };
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
   return items;

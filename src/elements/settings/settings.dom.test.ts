@@ -47,7 +47,7 @@ function mount(options: { ai?: boolean } = {}) {
   scrolled.length = 0;
   document.body.append(el);
   const events: [string, unknown][] = [];
-  for (const type of ['hmd-settings-section', 'hmd-settings-close', 'hmd-settings-autosave', 'hmd-settings-text-width', 'hmd-settings-focus', 'hmd-settings-save-all'] as const) {
+  for (const type of ['hmd-settings-section', 'hmd-settings-close', 'hmd-settings-autosave', 'hmd-settings-text-width', 'hmd-settings-focus', 'hmd-settings-document-tools', 'hmd-settings-save-all'] as const) {
     el.addEventListener(type, (event) => events.push([type, event.detail]));
   }
   const field = (label: string) => [...el.querySelectorAll('label')].find((l) => l.querySelector('span')?.textContent === label)!.querySelector('input, select') as HTMLInputElement;
@@ -63,7 +63,7 @@ test('the same DOM as SettingsView.tsx: a region with the index and the general 
   assert.equal(view.getAttribute('aria-label'), EN_MESSAGES['settings.title']);
   assert.deepEqual([...view.children].map((c) => `${c.localName}.${c.className}`), ['nav.nav', 'div.content']);
   const nav = view.firstElementChild!;
-  assert.deepEqual([...nav.children].map((c) => c.localName), ['div', 'a']);
+  assert.deepEqual([...nav.children].map((c) => c.localName), ['div', 'a', 'a']);
   assert.equal(nav.querySelector('a')!.getAttribute('href'), '#settings');
   assert.equal(nav.querySelector('a')!.getAttribute('aria-current'), 'true');
   const general = el.querySelector('#settings-general')!;
@@ -73,9 +73,9 @@ test('the same DOM as SettingsView.tsx: a region with the index and the general 
 
 test('with the AI controller: four links and the three AI sections with their elements, in order', () => {
   const { el } = mount({ ai: true });
-  assert.deepEqual([...el.querySelectorAll('nav a')].map((a) => a.getAttribute('href')), ['#settings', '#settings/ai-profiles', '#settings/ai-presets', '#settings/ai-sync']);
-  assert.deepEqual([...el.querySelectorAll('.content > section')].map((s) => s.id), ['settings-general', 'settings-ai-profiles', 'settings-ai-presets', 'settings-ai-sync']);
-  assert.deepEqual([...el.querySelectorAll('.content > section > :last-child')].slice(1).map((c) => c.localName), ['hmd-settings-profiles', 'hmd-settings-presets', 'hmd-settings-sync']);
+  assert.deepEqual([...el.querySelectorAll('nav a')].map((a) => a.getAttribute('href')), ['#settings', '#settings/document-tools', '#settings/ai-profiles', '#settings/ai-presets', '#settings/ai-sync']);
+  assert.deepEqual([...el.querySelectorAll('.content > section')].map((s) => s.id), ['settings-general', 'settings-document-tools', 'settings-ai-profiles', 'settings-ai-presets', 'settings-ai-sync']);
+  assert.deepEqual([...el.querySelectorAll('.content > section > :last-child')].slice(2).map((c) => c.localName), ['hmd-settings-profiles', 'hmd-settings-presets', 'hmd-settings-sync']);
 });
 
 test('the section of the route is scrolled into view, again when it changes; a link asks for its section and scrolls', () => {
@@ -83,7 +83,7 @@ test('the section of the route is scrolled into view, again when it changes; a l
   assert.deepEqual(scrolled, ['settings-general']);
   el.section = 'ai-sync';
   assert.deepEqual(scrolled, ['settings-general', 'settings-ai-sync']);
-  el.querySelectorAll<HTMLAnchorElement>('nav a')[2].click();
+  el.querySelectorAll<HTMLAnchorElement>('nav a')[3].click();
   assert.deepEqual(events, [['hmd-settings-section', { section: 'ai-presets' }]]);
   assert.equal(scrolled.at(-1), 'settings-ai-presets');
 });
@@ -184,7 +184,7 @@ test('every section is a region named by its h2; the width hint describes both w
 
 test('a link activated from the keyboard scrolls to its section and moves the focus to the section title', () => {
   const { el } = mount({ ai: true });
-  const link = el.querySelectorAll<HTMLAnchorElement>('nav a')[3];
+  const link = el.querySelectorAll<HTMLAnchorElement>('nav a')[4];
   link.focus();
   link.click();
   const h2 = el.querySelector('#settings-ai-sync h2')!;
@@ -218,4 +218,19 @@ test('the Writing group: the focus checkbox, two always-active unit radios, the 
   assert.equal(checkbox.checked, true);
   assert.equal(typewriter.checked, true);
   assert.equal(radios[1].checked, true);
+});
+
+test('the Toolbar section: one checkbox per tool, described by its hint, emits the whole preference', () => {
+  const { el, events } = mount();
+  const section = el.querySelector('#settings-document-tools')!;
+  assert.equal(section.querySelector('h2')!.textContent, EN_MESSAGES['settings.documentTools']);
+  const input = section.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  assert.equal(input.closest('label')!.textContent, EN_MESSAGES['textStats.name']);
+  assert.equal(input.checked, true);
+  assert.equal(section.querySelector('#' + input.getAttribute('aria-describedby'))!.textContent, EN_MESSAGES['settings.textStatsHint']);
+  input.checked = false;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.deepEqual(events, [['hmd-settings-document-tools', { documentTools: { tools: { counter: false } } }]]);
+  el.documentTools = { tools: { counter: false } };
+  assert.equal(input.checked, false);
 });

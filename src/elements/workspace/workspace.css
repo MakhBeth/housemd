@@ -4,7 +4,7 @@
    * contenuti: con i nomi di classe non più cifrati dai CSS Modules, `.iconButton` di questo foglio
    * prenderebbe anche quelli della sidebar AI, `.empty` e `.path` quelli di altri pannelli.
    */
-  @scope (hmd-workspace) to (hmd-ai-sidebar, hmd-search-panel, hmd-file-tree, hmd-theme-switcher, hmd-conflict-bar, hmd-ai-review, hmd-editor, hmd-history-panel, hmd-preview, hmd-settings) {
+  @scope (hmd-workspace) to (hmd-ai-sidebar, hmd-search-panel, hmd-file-tree, hmd-theme-switcher, hmd-conflict-bar, hmd-ai-review, hmd-document-toolbar, hmd-editor, hmd-history-panel, hmd-preview, hmd-settings) {
     :scope {
       display: contents;
     }
@@ -288,6 +288,12 @@
       min-height: 0;
       min-width: 0;
       overflow: hidden;
+    }
+
+    /* Pannello dell'editor: area di scrittura flessibile e, sotto, la barra di documento (altezza naturale). */
+    .editorPane {
+      display: flex;
+      flex-direction: column;
     }
 
     .panes[data-mode='split'] .pane + .pane {

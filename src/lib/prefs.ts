@@ -41,3 +41,24 @@ export function readLastFile(workspaceId: string): string | null {
 export function writeLastFile(workspaceId: string, path: string): void {
   writePref(`lastFile:${workspaceId}`, path);
 }
+
+/** Versione delle preferenze: segna che le migrazioni di sotto sono già girate su questo browser. */
+const PREFS_VERSION_KEY = 'prefsVersion';
+const PREFS_VERSION = 1;
+
+/**
+ * Da chiamare una volta all'avvio, prima di qualsiasi scrittura. Un utente che aveva già salvato preferenze prima della
+ * barra strumenti la trova spenta (il layout non cambia); chi parte da zero la ha accesa (default dello schema).
+ * Il segno di versione evita che un nuovo utente, dopo aver salvato la sua prima preferenza, sembri «esistente».
+ */
+export function migratePrefs(): void {
+  if (readRaw(PREFS_VERSION_KEY) === PREFS_VERSION) return;
+  let existing = false;
+  try {
+    for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)?.startsWith(PREFIX)) existing = true;
+  } catch {
+    return;
+  }
+  if (existing && readRaw('documentToolbar') === undefined) writePref('documentToolbar', { tools: { counter: false } });
+  writePref(PREFS_VERSION_KEY, PREFS_VERSION);
+}

@@ -2,7 +2,7 @@
  * Vista corrente indirizzata dall'hash: `''` → documento, `#settings[/<sezione>]` → impostazioni.
  * Niente router: l'hash non porta mai dati (percorsi, nomi, chiavi), solo la sezione.
  */
-export const SETTINGS_SECTIONS = ['general', 'ai-profiles', 'ai-presets', 'ai-sync'] as const;
+export const SETTINGS_SECTIONS = ['general', 'document-tools', 'ai-profiles', 'ai-presets', 'ai-sync'] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
