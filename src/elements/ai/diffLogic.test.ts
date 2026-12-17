@@ -44,3 +44,19 @@ test('blockCount: the blocks the diff shows, as many as Chunk.build finds', () =
   assert.equal(blockCount('a\r\nb', 'a\r\nB'), 1, 'CRLF is one line break');
   assert.equal(blockCount('', 'new'), 1);
 });
+
+test('blockCount: a proposal that rewrites most of a 300-line document is counted in a few milliseconds', () => {
+  // Gira a ogni tasto nel diff: senza il limite della MergeView un Myers completo costava secondi.
+  let seed = 1;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const words = 'il la che non per una sono del come anche testo nota idea punto quando dove sempre molto'.split(' ');
+  const sentence = () => Array.from({ length: 20 }, () => words[Math.floor(random() * words.length)]).join(' ');
+  const lines = Array.from({ length: 300 }, (_, i) => (i % 8 === 7 ? '' : sentence()));
+  const original = lines.join('\n');
+  const proposal = lines.map((line) => (line && random() < 0.8 ? sentence() : line)).join('\n');
+  const start = performance.now();
+  const count = blockCount(original, proposal);
+  const elapsed = performance.now() - start;
+  assert.ok(count > 0, 'the rewrite has blocks');
+  assert.ok(elapsed < 300, `blockCount took ${elapsed.toFixed(0)} ms`);
+});

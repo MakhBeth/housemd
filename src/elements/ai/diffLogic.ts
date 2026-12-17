@@ -1,4 +1,4 @@
-import { Chunk } from '@codemirror/merge';
+import { Chunk, type DiffConfig } from '@codemirror/merge';
 import { Text, type ChangeDesc, type EditorState } from '@codemirror/state';
 
 import type { AcceptBlocker } from '../../ai/aiController';
@@ -45,8 +45,14 @@ export function rejectBlocker(status: ReviewStatus): AcceptBlocker | null {
   return status.kind === 'scopeLost' ? 'scopeLost' : null;
 }
 
-/** Quanti blocchi mostra il diff tra il documento e la proposta (gli stessi di `MergeView`, con la sua configurazione di default). */
+/**
+ * Configurazione del diff, la stessa per la MergeView e per `blockCount`. È il default della MergeView: `Chunk.build`
+ * senza configurazione non ha limiti e su una proposta che riscrive molto costa secondi (gira a ogni tasto).
+ */
+export const DIFF_CONFIG: DiffConfig = { scanLimit: 500 };
+
+/** Quanti blocchi mostra il diff tra il documento e la proposta (gli stessi di `MergeView`, con `DIFF_CONFIG`). */
 export function blockCount(original: string, proposal: string): number {
   const lines = (text: string) => Text.of(text.split(/\r\n?|\n/));
-  return Chunk.build(lines(original), lines(proposal)).length;
+  return Chunk.build(lines(original), lines(proposal), DIFF_CONFIG).length;
 }

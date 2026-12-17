@@ -13,7 +13,7 @@ import { applyDocRestore } from '../../editor/useDocBinding';
 import { HmdDocElement } from '../editor/docElement';
 import { lineNumberFor } from '../editor/editorLogic';
 import { emit } from '../events';
-import { insideRange, rejectChange, type ControlAction } from './diffLogic';
+import { DIFF_CONFIG, insideRange, rejectChange, type ControlAction } from './diffLogic';
 import './diff-pane.css';
 
 const LABEL: Record<ControlAction, 'ai.acceptBlock' | 'ai.rejectBlock'> = { accept: 'ai.acceptBlock', reject: 'ai.rejectBlock' };
@@ -183,6 +183,7 @@ export class HmdAiDiffPane extends HmdDocElement {
           }),
         ],
       },
+      diffConfig: DIFF_CONFIG,
       revertControls: 'b-to-a',
       renderRevertControl: () => this.#controls(),
     });
