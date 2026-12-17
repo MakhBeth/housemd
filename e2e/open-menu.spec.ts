@@ -81,9 +81,12 @@ test('the Open button toggles: a second real click closes the menu', async ({ ap
 test('Shift+Tab from the first item back to Open closes the menu', async ({ app, page }) => {
   await app.openFolder({ 'a.md': 'alpha' });
   const trigger = page.getByRole('button', { name: app.t('open.menu'), exact: true });
+  const folder = page.getByRole('button', { name: app.t('open.folder'), exact: true });
   await trigger.click();
+  // Il focus entra nel menu all'evento toggle del popover, un task dopo il clic: prima Maiusc+Tab partirebbe dal pulsante.
+  await expect(folder).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(trigger).toBeFocused();
-  await expect(page.getByRole('button', { name: app.t('open.folder'), exact: true })).toBeHidden();
+  await expect(folder).toBeHidden();
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
 });
